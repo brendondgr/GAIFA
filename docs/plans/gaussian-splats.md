@@ -1,6 +1,6 @@
 # Plan: Gaussian splats in 3D Generate (Idol, and a splat → mesh converter you control)
 
-**Asked for:** 2026-11-21 · **Status:** In progress: everything is built and tested on the CPU side; the first real Idol job through the worker (1.2, 4.3) waits for the user's go-ahead after the 2026-11-21 desktop freeze (see 1.2)
+**Asked for:** 2026-11-21 · **Status:** In progress: built and tested; the first real Idol job ran through the worker on 2026-11-21 with no ring timeout (1.2). Open: the page check with an Idol job (4.3), an Idol job from a chat, the timings of every preset
 
 ## 1. Introduction
 
@@ -29,7 +29,7 @@ Touches: architecture §4 (the mod's routes stay its own; no hub change), §4.7 
   - **Venv:** `runtime/idol/.venv` inside the ROCm image, layered on `/opt/venv` only (a `_layers.pth`), torch family pinned by `constraints.txt`; packages in `locks/idol.txt`. The cuda branch builds it on the host like the others.
   - **Weights** (under `data/models/3d/`): `idol/` (config.json, denoiser, decoder, decoder_gs, birefnet), `dinov3-vith16plus-timm/model.safetensors`, `flux2-vae/vae/`. Downloads are a setup step (`services/gen3d/setup/*.md`), never at job time (`HF_HUB_OFFLINE=1` in the worker).
   *Done when:* `install-runtime.sh` re-run is a no-op on this machine and `runtime/idol/.venv/bin/python -c "import idol, timm, tensordict"` works in the image.
-- [ ] **1.2 Worker: `workers/idol_worker.py`.** *Built and unit-tested; the real run is open.* The spike's hand-run (outside this worker, unchunked attention, no AOTriton) froze the desktop on 2026-11-21: kwin's gfx ring timed out twice and the user had to restart the computer. The worker therefore runs Idol's attention in query chunks (`GEN3D_IDOL_ATTN_CHUNK`, 1024) with a sync between them; the first real job runs only with the user's go-ahead.
+- [x] **1.2 Worker: `workers/idol_worker.py`.** *Ran on 2026-11-21 with the user's go-ahead (job j_f9016a89a0, a tower mushroom from a concept sheet's 3/4 view, facebook's DINOv3 now accepted): 352 s in all with the worker's start and the model load, diffusion 139 s for 30 steps, 6.96 GB peak, 262,144 Gaussians; the kernel log showed no ring timeout and the desktop stayed usable. The sculpt conversion was one watertight piece of 100k faces; game 7,974 faces, quads 9,386 quads.* The spike's hand-run (outside this worker, unchunked attention, no AOTriton) froze the desktop on 2026-11-21: kwin's gfx ring timed out twice and the user had to restart the computer. The worker therefore runs Idol's attention in query chunks (`GEN3D_IDOL_ATTN_CHUNK`, 1024) with a sync between them; the first real job runs only with the user's go-ahead.
   - The worker protocol of `workers/proto.py` (JSON lines on stdin/stdout: `sub`, `progress`, `sub_done`, `log`, result). Loads once per container (`load.idol`), then per task: `IdolPipeline(..., optimize=False, image_encoders={dinov3: <timm adapter or folder>, flux2_vae: <folder>})`, `pipeline(image, mode, seed, steps, cfg_strength, rescale_t, num_gaussians, crop_margin)`.
   - Writes `splat.ply` (y up, see the gaps), `idol_input.png` (the cut-out it saw) and `idol_camera.json`; reports the Gaussian count.
   - `gen3d/worker.py` `specs()` gains the `idol` family (venv, script, PYTHONPATH = `runtime/idol-sdk` + `workers`, env `ATTN_BACKEND=sdpa`, `HF_HUB_OFFLINE=1`).

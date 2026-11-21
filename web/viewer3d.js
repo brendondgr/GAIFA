@@ -38,7 +38,8 @@ export async function mountViewer(el, { files, url, rig, height = 360 }) {
   canvas.setAttribute('aria-label', '3D view: drag to orbit, scroll to zoom, right-drag to pan');
   const bar = mk('div', 'position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap');
   const busy = mk('div', 'position:absolute;inset:0;display:grid;place-items:center;color:var(--mut,#8A94A6);font-size:12px;pointer-events:none', 'loading…');
-  stage.append(canvas, bar, busy);
+  const stats = mk('div', 'position:absolute;left:8px;bottom:8px;padding:3px 7px;border-radius:6px;background:rgba(14,18,25,.78);color:var(--mut,#8A94A6);font:11px/1.4 ui-monospace,monospace;pointer-events:none;display:none');
+  stage.append(canvas, bar, busy, stats);
   const motors = mk('div', 'display:none;flex-direction:column;gap:8px');
   wrap.append(stage, motors);
   el.replaceChildren(wrap);
@@ -105,8 +106,34 @@ export async function mountViewer(el, { files, url, rig, height = 360 }) {
     V.root.position.x -= c.x; V.root.position.z -= c.z; V.root.position.y -= box.min.y;
     scene.add(V.root);
     busy.style.display = 'none';
+    showStats();
     frame(); applyParts();
     await setupRig(file);
+  }
+
+  function showStats() {                        // counts of the visible meshes, with UV/normal seams welded back
+    let verts = 0, tris = 0, edges = 0, meshes = 0;
+    V.root.traverse(o => {
+      if (!o.isMesh) return;
+      let shown = o.visible; o.traverseAncestors(a => { if (!a.visible) shown = false; }); if (!shown) return;
+      const g = o.geometry, pos = g.attributes.position; if (!pos) return;
+      meshes++;
+      const key = new Map(), id = new Int32Array(pos.count);
+      for (let i = 0; i < pos.count; i++) {
+        const k = `${pos.getX(i).toFixed(5)},${pos.getY(i).toFixed(5)},${pos.getZ(i).toFixed(5)}`;
+        let v = key.get(k); if (v === undefined) { v = key.size; key.set(k, v); } id[i] = v;
+      }
+      const idx = g.index ? g.index.array : null, n = idx ? idx.length : pos.count, E = new Set();
+      for (let t = 0; t + 2 < n; t += 3) {
+        const a = id[idx ? idx[t] : t], b = id[idx ? idx[t + 1] : t + 1], c = id[idx ? idx[t + 2] : t + 2];
+        for (const [u, w] of [[a, b], [b, c], [c, a]]) E.add(u < w ? u * 4294967296 + w : w * 4294967296 + u);
+      }
+      verts += key.size; tris += Math.floor(n / 3); edges += E.size;
+    });
+    const f = x => x.toLocaleString();
+    stats.textContent = meshes ? `${f(verts)} vertices · ${f(edges)} edges · ${f(tris)} triangles${meshes > 1 ? ` · ${meshes} meshes` : ''}` : '';
+    stats.title = 'GLB files hold triangles: a quad mesh shows each quad as two triangles (its OBJ keeps the quads)';
+    stats.style.display = meshes ? 'block' : 'none';
   }
 
   function frame() {
@@ -121,6 +148,7 @@ export async function mountViewer(el, { files, url, rig, height = 360 }) {
   function applyParts() {
     if (!V.root || V.file !== 'parts.glb') return;
     V.root.traverse(o => { const m = /^part_(\d+)_/.exec(o.name || ''); if (m && (o.isMesh || o.children.length)) o.visible = !V.hidden.has(Number(m[1])); });
+    showStats();
   }
 
   // ---- rig sliders ------------------------------------------------------------------------

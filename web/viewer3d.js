@@ -96,8 +96,9 @@ export async function mountViewer(el, { files, url, rig, height = 360 }) {
       if (!o.isMesh) return;
       o.castShadow = o.receiveShadow = true;
       const hasColor = !!o.geometry.attributes.color;
-      const base = o.material?.color && !hasColor ? o.material.color.clone() : new THREE.Color(hasColor ? 0xffffff : 0xb8b2a8);
-      o.material = new THREE.MeshStandardMaterial({ color: base, vertexColors: hasColor, roughness: 0.55, metalness: 0.12, wireframe: V.wire });
+      const map = o.material?.map || null;           // a baked texture (gen3d's splat conversions) is kept
+      const base = map ? new THREE.Color(0xffffff) : o.material?.color && !hasColor ? o.material.color.clone() : new THREE.Color(hasColor ? 0xffffff : 0xb8b2a8);
+      o.material = new THREE.MeshStandardMaterial({ color: base, map, vertexColors: hasColor && !map, roughness: 0.55, metalness: 0.12, wireframe: V.wire });
       if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
     });
     const box = new THREE.Box3().setFromObject(V.root), c = box.getCenter(new THREE.Vector3());

@@ -25,6 +25,7 @@
 
 import { createMockClient } from './chat-mock.js';
 import { createStreamPool } from './chat-streams.js';
+import { wake } from '../pwa.js';
 
 export class ChatError extends Error {
   constructor(status, detail, code, data) { super(detail); Object.assign(this, { status, detail, code, data }); }
@@ -107,6 +108,7 @@ export function createLiveClient({ base = '', fetch: f = globalThis.fetch?.bind(
       catch { return true; } finally { ac?.abort(); }
     } });
 
+  if (globalThis.document) wake.on(() => pool.wake());   // phone-access 2.3: back after the phone slept: reconnect now, from the last seq
   const watch = sharedWatch(url, ES);   // projects, tasks and sub-agents: one connection for all of them
 
   return {

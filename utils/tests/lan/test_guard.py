@@ -217,3 +217,13 @@ async def test_turning_tailscale_on_opens_the_network_and_is_saved(app):
         assert r.status_code == 403 and r.json()["code"] == "this_machine_only"
     finally:
         await c.aclose()
+
+
+async def test_the_app_shell_loads_before_signing_in(app):
+    """phone-access 2.1: a browser fetches the manifest without cookies; none of these files is private."""
+    async with device(app) as c:
+        for path in ("/manifest.webmanifest", "/sw.js", "/offline.html", "/icons/icon-192.png"):
+            r = await c.get(path)
+            assert r.status_code != 401 and r.headers.get("x-gaifa-error") != "sign_in", path
+        assert (await c.get("/icons/../api/sessions")).status_code in (401, 404)
+        assert (await c.get("/api.js")).status_code == 303                     # the rest of the page still needs a sign-in

@@ -767,6 +767,7 @@ export function createMockApi() {
       checks: [{ id: 'tailscale', ok: true, title: 'Tailscale runs here', detail: '2 other device(s) on your tailnet', fix: null },
         { id: 'firewall', ok: true, title: 'The firewall lets the tailnet in', detail: 'the mock has no firewall', fix: null }] }; },
     async checkLanTailscale() { return this.getLanTailscale(); },
+    async lanPairCode() { await net(); return { code: 'mock-pairing-code', url: 'https://box.tail1234.ts.net:7443/pair#mock-pairing-code', expires: Date.now() / 1000 + 300, urls: [] }; },   // plan phone-access 2.4
     async saveLan(patch) { await net(); if (patch.enabled && !lanState.has_password) throw err(409, 'no_password', 'Set a password first: every device on the network will need it.');
       const was = lanState.enabled; Object.assign(lanState, patch); lanState.urls = lanState.enabled ? ['http://192.168.1.19:7000', 'http://gaifa.local:7000'] : [];
       return { ...clone(lanState), restart_required: was !== lanState.enabled }; },

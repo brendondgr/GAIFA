@@ -7,6 +7,7 @@
 import { h, T, MONO } from '../chat/chat-ui.js';
 import { Toggle, label11 } from './rows.js';
 import { TailscaleGroup } from './blocks-tailscale.js';
+import { PairPhone } from './blocks-pair.js';
 
 const R = () => globalThis.React;
 export const MIN_PASSWORD = 12;
@@ -104,6 +105,7 @@ export function NetworkCard({ ctx }) {
       ? ['Voice mode and dictation need the HTTPS address. Its browser warns once about GAIFA’s own certificate, or trust it there (',
         h('code', { key: 'c' }, '/lan/trust'), ' on that device). Certificate fingerprint: ', h('code', { key: 'f', style: { fontFamily: MONO, overflowWrap: 'anywhere' } }, st.ca_fingerprint || '—')]
       : 'No HTTPS (Settings → [hub.lan] https, or openssl is missing): voice mode and dictation won’t work on other devices.') : null,
+    h(PairPhone, { ctx, st, copy }),                                           // plan phone-access 2.4
     pwForm,
     h(TailscaleGroup, { ctx, st, copy, onSaved: load }),                     // plan phone-access 1.4
     st.enabled ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },

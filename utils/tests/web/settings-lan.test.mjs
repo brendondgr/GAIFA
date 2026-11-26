@@ -60,3 +60,14 @@ test('the mock answers the tailnet calls', async () => {
   assert.ok(Array.isArray(r.checks) && r.checks.every(c => 'ok' in c && 'title' in c));
   assert.deepEqual(Object.keys(await api.checkLanTailscale()).sort(), Object.keys(r).sort());
 });
+
+// plan phone-access 2.4: Add a phone
+const PAIR = await import(pathToFileURL(path.join(root, 'web/settings/blocks-pair.js')).href).catch(e => ({ skip: e }));
+
+test('a pairing link’s time left', { skip: PAIR.skip && 'needs the page modules' }, async () => {
+  assert.equal(PAIR.pairLeft(1300, 1000), '5:00 left');
+  assert.equal(PAIR.pairLeft(1009.5, 1000), '0:09 left');
+  assert.equal(PAIR.pairLeft(1000, 1000), null);
+  const c = await M.createMockApi().lanPairCode();
+  assert.ok(c.url.endsWith('/pair#' + c.code) && c.expires > Date.now() / 1000);
+});

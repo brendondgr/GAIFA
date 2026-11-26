@@ -11,7 +11,7 @@
 //
 // createStreamPool({streamsUrl(spec), single(tid, after, handlers), probe() → Promise<boolean>, EventSource, delay,
 //                   control(id, {add: [[tid, after]], remove: [tid]}) → Promise<boolean>})
-//   → {stream(tid, after, {onEvent, onReady, onState}) → {close(), lastSeq}, get shared()}
+//   → {stream(tid, after, {onEvent, onReady, onState}) → {close(), lastSeq}, wake(), get shared()}
 
 export function createStreamPool({ streamsUrl, single, probe = () => Promise.resolve(true), EventSource: ES = globalThis.EventSource, delay = 40,
   setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), control = null }) {
@@ -90,5 +90,13 @@ export function createStreamPool({ streamsUrl, single, probe = () => Promise.res
       get lastSeq() { return s.inner ? s.inner.lastSeq : s.last; },
     };
   }
-  return { stream, get shared() { return shared !== false; }, get open() { return !!es; } };
+  // phone-access 2.3: the page came back after the phone put it away; its connection may be dead without having said
+  // so. Reopen it now (each subscriber from its own last seq, so nothing shows twice) instead of waiting for a retry.
+  function wake() {
+    if (!subs.size || shared !== true) return;
+    tries = 0;
+    clearTimer(timer);
+    open();
+  }
+  return { stream, wake, get shared() { return shared !== false; }, get open() { return !!es; } };
 }

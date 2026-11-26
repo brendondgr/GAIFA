@@ -45,7 +45,7 @@ def refused(method: str, path: str, body: Any = None) -> str | None:
         return f"Setting mods up runs commands on the GAIFA machine, so it's done there. {WHERE}"
     if path == "/api/system/restart":
         return f"GAIFA can only be restarted from the GAIFA machine. {WHERE}"
-    if path.startswith("/api/lan/") and path not in ("/api/lan/signin", "/api/lan/signout"):
+    if path.startswith("/api/lan/") and path not in ("/api/lan/signin", "/api/lan/signout", "/api/lan/pair"):
         return f"The network settings, the password and the devices signed in can only be changed on the GAIFA machine. {WHERE}"
     if path == "/api/settings" and isinstance(body, dict) and "hub" in body:
         return f"The hub's own settings can only be changed on the GAIFA machine. {WHERE}"

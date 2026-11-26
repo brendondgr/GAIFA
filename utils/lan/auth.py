@@ -125,12 +125,22 @@ class Auth:
             self._failed(addr)
             return None, "locked" if self.locked_for(addr) else "wrong"
         self.locks.pop(addr, None)
+        return self.issue(addr, user_agent), ""
+
+    def failed(self, addr: str) -> bool:
+        """A wrong pairing code (phone-access 2.4) counts like a wrong password; True when the address is now locked."""
+        self._failed(addr)
+        return bool(self.locked_for(addr))
+
+    def issue(self, addr: str, user_agent: str) -> str:
+        """A new device session (a password sign-in, or a pairing code); its token for the cookie."""
+        self.locks.pop(addr, None)
         token = secrets.token_urlsafe(32)
         sessions = self._sessions()
         sid = secrets.token_hex(6)
         sessions[_hash(token)] = {"id": sid, "label": device_label(user_agent), "addr": addr, "first": self.clock(), "last": self.clock()}
         _write(self.sessions_file, sessions)
-        return token, ""
+        return token
 
     def session(self, token: str | None, addr: str | None = None) -> dict[str, Any] | None:
         """The device's session for a cookie, its last use brought up to date (written at most once a minute)."""

@@ -411,6 +411,7 @@ Areas: `system`, `services`, `logs`, `operations`, `proxy` (`callService`), `mem
 | `getLan()` | `GET /api/lan/status` | `LanStatus`: on this machine whether GAIFA is open to the network, the addresses to open and the devices signed in; on a device on the network `{remote: true, me, on}` (plan lan-access) |
 | `saveLan(patch)` | `PUT /api/lan/settings` | `LanStatus` with `restart_required` (turning it on or off applies at the next start); `409 no_password` before a password is set; refused from the network (`403 this_machine_only`) |
 | `getLanTailscale()`, `checkLanTailscale()` | `GET /api/lan/tailscale`, `POST /api/lan/tailscale/check` | `LanReach`: your phone from anywhere (plan phone-access 1.4): the tailnet, its certificate, and each check that keeps GAIFA reachable with its fix; the check reads the tailnet again and gets the certificate now; this machine only |
+| `lanPairCode()` | `POST /api/lan/pair-code` | `{code, url, expires, urls}`: a one-time link (`<https address>/pair#<code>`) that signs a phone in without the password, 5 minutes, once; `409 lan_off` while closed to the network; this machine only (plan phone-access 2.4) |
 | `setLanPassword(password)` | `PUT /api/lan/password` | `{ok, has_password}`; at least 12 characters; every device signs in again |
 | `signOutLanDevice(id)` | `DELETE /api/lan/sessions/{id}` | `{ok}`; `id` `"all"` signs every device out |
 | `signOutThisDevice()` | `POST /api/lan/signout` | `{ok}`: the device this page runs on |

@@ -6,7 +6,7 @@ A request is from the network when its connection's address (never a header) isn
 2. The `Host` isn't one of this machine's names or network addresses: 421 `bad_host` (DNS rebinding stays closed).
 3. An unsafe method or a WebSocket with an `Origin` from anywhere but GAIFA's own address, or `Sec-Fetch-Site:
    cross-site`: 403 `cross_origin`.
-4. The sign-in page and its two routes are open; everything else needs a signed-in device's cookie: 401 `sign_in`
+4. The sign-in page and its two routes, and the app's shell (manifest, icons, service worker, offline page), are open; everything else needs a signed-in device's cookie: 401 `sign_in`
    for the API (a WebSocket is closed), a redirect to `/signin` for a page.
 5. What stays on this machine (`limits.py`): 403 `this_machine_only`.
 
@@ -23,7 +23,10 @@ from urllib.parse import quote
 from utils.lan import limits
 from utils.lan.auth import COOKIE
 
-OPEN = {("GET", "/signin"), ("POST", "/api/lan/signin"), ("GET", "/lan/ca.crt"), ("GET", "/lan/trust"), ("GET", "/favicon.ico")}
+OPEN = {("GET", "/signin"), ("POST", "/api/lan/signin"), ("GET", "/lan/ca.crt"), ("GET", "/lan/trust"), ("GET", "/favicon.ico"),
+        ("GET", "/manifest.webmanifest"), ("GET", "/sw.js"), ("GET", "/offline.html"),   # the app's shell (phone-access 2.1): nothing private
+        ("GET", "/pair"), ("POST", "/api/lan/pair")}                                      # pairing a phone with a one-time code (2.4)
+OPEN_PREFIXES = ("/icons/",)
 MAX_BODY = 1 << 20
 
 
@@ -105,7 +108,7 @@ async def gate(lan: Any, scope: dict[str, Any], receive: Any, send: Any, headers
     if (ws or method in limits.UNSAFE) and ((origin is not None and not origin_ok(origin, hosts, lan.ports(), lan.https_port))
                                             or headers.get("sec-fetch-site", "").strip().lower() == "cross-site"):
         return await refuse(scope, receive, send, 403, "cross_origin", "a page from another site can't change anything in GAIFA", where)
-    if (method, path) in OPEN:
+    if (method, path) in OPEN or (method == "GET" and path.startswith(OPEN_PREFIXES) and ".." not in path):
         return await app(scope, receive, send)
     if path == "/mcp" or path.startswith("/mcp/"):
         return await refuse(scope, receive, send, 403, "this_machine_only", limits.refused(method, path), limits.WHERE)

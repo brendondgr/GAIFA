@@ -96,7 +96,7 @@ Touches:
 
 ## Phase 2 — An app on the home screen (M)
 
-- [ ] **2.1 The manifest and icons: `web/manifest.webmanifest`, `web/icons/`, `web/Hub.dc.html`.**
+- [x] **2.1 The manifest and icons: `web/manifest.webmanifest`, `web/icons/`, `web/Hub.dc.html`.**
   - **Manifest:** `name: "GAIFA"`, `short_name`, `start_url: "/#/chat"`, `scope: "/"`, `display: "standalone"`, `background_color` and `theme_color` from the page's tokens. It lists PNG icons at 192 and 512 px, plus 512 maskable, made once from `web/favicon.svg` and committed, with how they were made in `web/PATCHES.md`.
   - **Page:** `<link rel="manifest">` and `apple-touch-icon` in `web/Hub.dc.html`'s head, recorded in `web/PATCHES.md`.
   - **Before sign-in:** the guard's `OPEN` gains `GET /manifest.webmanifest`, `/icons/*` and `/sw.js`. A browser fetches the manifest without cookies, and none of these files holds anything private.
@@ -104,20 +104,21 @@ Touches:
   - `utils/tests/web/test_manifest.py` checks the manifest's fields, that each icon exists at its size, and that the page links it.
   - `utils/tests/lan/test_guard.py` checks those files load without a session and nothing else does.
   - Chrome on Android offers **Install app** (checked in Phase 7).
-- [ ] **2.2 The service worker: `web/sw.js`, its registration in `web/api.js`.**
+- [x] **2.2 The service worker: `web/sw.js`, its registration in `web/api.js`.**
   - Registered from the page on HTTPS origins and on loopback. It passes everything to the network: the API, streams, outputs and pages are never cached, so nothing stale or private sits on the phone.
   - The one cached file is `web/offline.html`. It is shown when a page load fails ("Can't reach GAIFA. Is Tailscale on, and is the computer awake?"), with Retry.
   - It handles `push` and `notificationclick` (Phase 4–5). It is versioned so a new GAIFA takes over on the next load.
   *Done when:* `utils/tests/web/sw.test.mjs` (Node, with a fake `self`/`caches`/`fetch`): API and stream requests always go to the network; the offline page appears for a failed navigation only; an old cache is dropped. A browser check on a scratch hub shows the registration, with the offline page appearing when the hub stops.
-- [ ] **2.3 Coming back after the phone sleeps: `web/api.js`, `web/chat/chat-streams.js`.**
+- [x] **2.3 Coming back after the phone sleeps: `web/api.js`, `web/chat/chat-streams.js`.**
   - Android closes streams when the app is in the background. On `visibilitychange` (visible), `pageshow` and `online`, the page reconnects `/api/events` and the agent's shared stream, catching up from the last sequence it has (`after=`; the shared stream's `threads=t:seq`). It refetches what a lost `settings` or `notification` event may have changed.
   - A stream that has been silent longer than its ping interval counts as dead and reconnects, which also covers a phone that changed networks.
   *Done when:* `utils/tests/web/streams-resume.test.mjs`: after a simulated background period, both streams reconnect with the right `after`, and no event is shown twice. A browser check: lock the phone mid-turn, unlock, and the turn's remaining steps and its answer appear (Phase 7).
-- [ ] **2.4 Pairing a phone without typing the password: `utils/lan/pair.py`, `utils/routes/lan.py`, Settings → Network.**
+- [x] **2.4 Pairing a phone without typing the password: `utils/lan/pair.py`, `utils/routes/lan.py`, Settings → Network.**
   - **On this machine:** **Add a phone** in Settings → Network creates a one-time code (`secrets.token_urlsafe(16)`, 5 minutes, single use, held in memory) and shows a QR code of `https://<tailnet name or address>:7443/pair#<code>` with the vendored encoder, plus the link as text. Loopback only: `limits.py` refuses `POST /api/lan/pair-code` from the network.
   - **On the phone:** `GET /pair` (open, a small page like `/signin`) reads the code from the fragment, so it never appears in a URL the server logs. It posts the code to `POST /api/lan/pair` (open), which gives a device session exactly as a password sign-in would (`auth.sign_in`'s session part, labelled from the User-Agent). Wrong codes count toward the address's lockout. This machine gets a `POST /api/notify` toast: "Pixel 9 paired".
   *Done when:* `utils/tests/lan/test_pair.py`: a code works once, expires, is refused from the network for creation, wrong codes lock out, and the session it gives is listed in `gaifa lan devices` and revocable. `settings-lan.test.mjs` covers the QR block.
 
+*As built (2026-11-26):* the icons are rendered once with `rsvg-convert` (192 and 512 from `favicon.svg`; the maskable 512 and the 180 px apple-touch icon from `web/icons/maskable.svg`, the mark at 62 % on the full orange square). The guard lets the shell in before sign-in (`OPEN`, `OPEN_PREFIXES = ("/icons/",)`), and the rest of the page still redirects to `/signin`. `web/pwa.js` registers the worker (HTTPS or this machine only; never plain HTTP on the network) and holds `wake`, which fires after at least 5 s hidden, for a page restored from the back/forward cache, or when the device is back online (at most once per 2 s). There's no separate "silent stream" timer: on Android a page in the background is put away, and `wake` covers its return. On wake the shell refetches the overview and reopens `/api/events` (`onWake`), and the chat pool reopens from each chat's last seq (`pool.wake()`). Pairing: `Auth.issue()` gives the session a password sign-in gives; `Auth.failed()` counts a wrong code toward the lockout; `/pair` reads the code from the fragment, clears it from the address bar, and has `Referrer-Policy: no-referrer` and a strict CSP. A new device's pairing is an activity item and a toast on this machine. **No QR code yet:** `blocks-pair.js` draws one when `web/vendor/qrcode.js` exports `qrSvg(text)`, and that encoder needs downloading, which waits for the user's OK. Until then Add a phone shows the link with Copy. Checked on the scratch hub through the tailnet address: a code made on this machine signed in a device that sent an Android User-Agent ("Chrome on Android"), reuse → 401 `wrong_code`, the manifest and an icon loaded before sign-in. In the browser pane, the worker registered on `127.0.0.1`, Add a phone showed the link and its time left, and with the hub stopped a reload showed the offline page.
 **Wire — Phase 2:** the page is installable; Settings → Network's **Add a phone** is live.
 
 **Checks & deliverables — Phase 2**

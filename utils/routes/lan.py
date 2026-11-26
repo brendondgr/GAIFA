@@ -7,6 +7,8 @@
     PUT    /api/lan/settings          this machine only: {enabled?, allow?, names?, https?, session_days?, tailscale?}
     PUT    /api/lan/password          this machine only: {password}; signs every device out
     DELETE /api/lan/sessions/{id}     this machine only: sign a device out ("all": every one)
+    POST   /api/lan/pair-code         this machine only: a one-time code and the URL for a QR code (phone-access 2.4)
+    GET    /pair, POST /api/lan/pair  a phone signs in with that code (open before sign-in)
     GET    /api/lan/tailscale         this machine only: the tailnet, its certificate, what keeps GAIFA reachable (phone-access 1.4)
     POST   /api/lan/tailscale/check   read the tailnet again and get its certificate now
 
@@ -32,6 +34,17 @@ router = APIRouter(tags=["lan"])
 
 class SignIn(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
+
+
+class PairIn(BaseModel):
+    code: str = Field(min_length=8, max_length=200)
+
+
+class PairCode(BaseModel):
+    code: str = Field(description="The one-time code (also in url's fragment)")
+    url: str = Field(description="What the phone opens: the QR code's text")
+    expires: float
+    urls: list[str] = Field(description="The other addresses the code works at")
 
 
 class Password(BaseModel):
@@ -77,10 +90,60 @@ async def sign_in(body: SignIn, request: Request) -> Response:
     if hub.activity:
         s = lan.auth.session(token)
         await hub.activity.add(f"{s['label']} at {s['addr']} signed in to GAIFA from the network")
-    r = JSONResponse({"ok": True})
+    return _with_cookie(JSONResponse({"ok": True}), token, lan, request)
+
+
+def _with_cookie(r: Response, token: str, lan: Any, request: Request) -> Response:
     secure = request.url.scheme == "https"
     r.set_cookie(COOKIE, token, max_age=int(lan.cfg.session_days * 86400), httponly=True, samesite="strict", secure=secure, path="/")
     return r
+
+
+@router.post("/api/lan/pair-code", summary="A one-time code that signs a phone in without the password (plan phone-access 2.4): "
+             "shown as a QR code on this machine, good for 5 minutes, once", response_model=PairCode)
+async def pair_code(request: Request) -> dict[str, Any]:
+    lan = _lan(request)
+    if _remote(request) is not None:
+        raise HubError(403, "this_machine_only", "A phone is paired from the GAIFA machine itself.")
+    if not lan.on:
+        raise HubError(409, "lan_off", "Open GAIFA to your network first (Settings → General → Network), with a password.")
+    made = lan.pairing.new()
+    urls = lan.urls()
+    base = next((u for u in urls if u.startswith("https://")), urls[0] if urls else f"http://127.0.0.1:{lan.hub_port}")
+    return {"code": made["code"], "url": f"{base}/pair#{made['code']}", "expires": made["expires"], "urls": urls}
+
+
+@router.post("/api/lan/pair", summary="A phone signs in with a pairing code: its cookie, as a password sign-in gives", response_model=LanOk,
+             responses={401: {"description": "wrong_code"}, 429: {"description": "locked"}})
+async def pair(body: PairIn, request: Request) -> Response:
+    lan, addr = _lan(request), _client(request)
+    if lan.auth.locked_for(addr):
+        wait = round(lan.auth.locked_for(addr))
+        return JSONResponse({"detail": f"Too many wrong tries: try again in {wait} s.", "code": "locked", "data": {"retry_after": wait}},
+                            status_code=429, headers={"retry-after": str(wait)})
+    if not lan.pairing.take(body.code):
+        lan.auth.failed(addr)
+        return JSONResponse({"detail": "That code doesn't work: it was used, it's more than 5 minutes old, or GAIFA restarted. "
+                             "Make a new one on the GAIFA machine (Settings → General → Network → Add a phone).", "code": "wrong_code"}, status_code=401)
+    token = lan.auth.issue(addr, request.headers.get("user-agent", ""))
+    hub = request.app.state.hub
+    s = lan.auth.session(token) or {}
+    if hub.activity:
+        await hub.activity.add(f"{s.get('label', 'A device')} at {addr} was paired with GAIFA")
+    if getattr(hub, "bus", None) is not None:
+        import time
+        import uuid
+
+        hub.bus.publish({"type": "notification", "id": uuid.uuid4().hex[:12], "ts": time.time(), "service": "hub",
+                         "title": f"{s.get('label', 'A device')} is paired", "body": f"It signed in from {addr}. Settings → Network lists it.",
+                         "level": "info", "route": "#/settings/general", "key": f"pair:{s.get('id')}", "actions": []})
+    return _with_cookie(JSONResponse({"ok": True}), token, lan, request)
+
+
+@router.get("/pair", include_in_schema=False)
+async def pair_page(request: Request) -> HTMLResponse:
+    return HTMLResponse(PAIR_PAGE, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                            "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"})
 
 
 @router.post("/api/lan/signout", summary="Sign this device out", response_model=LanOk)
@@ -268,3 +331,25 @@ async def trust_page(request: Request) -> HTMLResponse:
     return HTMLResponse(TRUST.replace("__FP__", escape(fp)), headers={"cache-control": "no-store",
                         "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"})
 
+
+
+PAIR_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#0B0E14"><title>Pairing · GAIFA</title><style>
+:root{color-scheme:light dark;--bg:#f5f6f8;--card:#fff;--tx:#151a22;--mut:#5b6474;--bd:#d6dbe3;--acc:#3563e9;--rd:#c4352b}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0e14;--card:#11151d;--tx:#e6eaf2;--mut:#8a94a6;--bd:#2a3547;--acc:#5b8cff;--rd:#f0786e}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--tx);
+font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
+main{width:100%;max-width:360px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:24px;display:grid;gap:12px}
+h1{margin:0;font-size:20px}p{margin:0;color:var(--mut)}#err{color:var(--rd)}a{color:var(--acc)}</style></head><body>
+<main><h1>GAIFA</h1><p id="msg">Pairing this device…</p><p id="err" role="alert"></p></main>
+<script>
+const code = location.hash.slice(1), msg = document.getElementById('msg'), err = document.getElementById('err');
+history.replaceState(null, '', '/pair');
+if (!code) { msg.textContent = 'No pairing code here. On the GAIFA machine, open Settings → General → Network → Add a phone, and scan its code.'; }
+else fetch('/api/lan/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+  .then(async r => {
+    if (r.ok) { msg.textContent = 'Paired. Opening GAIFA…'; location.replace('/#/chat'); return; }
+    const b = await r.json().catch(() => ({}));
+    msg.textContent = 'This device isn\u2019t paired.'; err.textContent = b.detail || ('Error ' + r.status);
+  }, () => { msg.textContent = 'GAIFA can\u2019t be reached from this device.'; });
+</script></body></html>"""

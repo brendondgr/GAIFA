@@ -20,6 +20,7 @@ from utils.lan import addresses
 from utils.lan import cert
 from utils.lan import tailscale
 from utils.lan.auth import Auth
+from utils.lan.pair import Pairing
 
 REFRESH_S = 30.0
 CERT_CHECK_S = 86400.0                                 # tailscale cert again once a day (it renews 30 days early)
@@ -33,6 +34,7 @@ class Lan:
         self.cfg = cfg                                    # utils.config.LanCfg
         self.hub_port = hub_port
         self.auth = Auth(state_dir / "lan", session_days=cfg.session_days)
+        self.pairing = Pairing()                          # one-time codes that sign a phone in (phone-access 2.4)
         self.listening = False                            # app.py bound the network sockets
         self.https_listening = False                      # app.py serves HTTPS on https_port (Phase 3)
         self._fixed = ifaces                              # tests

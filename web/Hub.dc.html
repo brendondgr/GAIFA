@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GAIFA</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#0B0E14">
 <script src="./support.js"></script>
 </head>
@@ -926,6 +928,7 @@ class Component extends DCLogic {
     imp('settings/settings.js').then(m => { this.Settings = m; this.forceUpdate(); });  // plan settings-redesign: the Settings page (web/settings/)
     imp('mem-pools.js').then(m => { this.Pools = m; this.forceUpdate(); });  // plan 36.4: one bar per GPU's VRAM
     imp('notify.js').then(m => { this.Notify = m; });  // calendar 2.2: mods' notifications as toasts
+    imp('pwa.js').then(m => { m.registerServiceWorker(); m.wake.on(this.onWake); });   // phone-access 2.2–2.3: installable; back after the phone slept: reconnect now
     Promise.all([imp('nav/sidebar.js'), imp('nav/services-page.js')]).then(([a, b]) => { this.Nav = a; this.SvcsPage = b; this.forceUpdate(); });  // plan 33: the sidebar and the Services page
     const [uiPrefsMod, modKitMod] = await Promise.all([imp('ui-prefs.js'), imp('mod-kit.js')]);
     const [mod, hub, modUi, charts, views, dash, chat, chatSettings, chatAp, sess, apiTool, viewer, meaning, hidden, palMeaning] = await Promise.all([imp('mock.js'), imp('api.js'), imp('mod-ui.js'), imp('charts.js'), imp('views.js'), imp('dashboard.js'),
@@ -1124,6 +1127,11 @@ class Component extends DCLogic {
       if (this.logSvc) this.openLogs(this.logSvc);
       if (this.state.svc) this.refreshDetail();
     }, () => this.goDown());
+  };
+  onWake = () => {   // phone-access 2.3: the phone woke the page; its stream may have died quietly: refetch and reopen at once
+    if (this.downTimer) return this.retryNow();
+    if (!this.state.ready) return;
+    this.dropAt = 0; this.onStreamErr();
   };
   goDown() {
     if (this.downTimer) return;

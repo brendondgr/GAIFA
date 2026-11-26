@@ -410,6 +410,7 @@ Areas: `system`, `services`, `logs`, `operations`, `proxy` (`callService`), `mem
 | `saveUiStore(scope, {set, del})` | `PATCH /api/ui/store/{scope}` | `{ values }` after setting and deleting those keys only (each value ≤ 16 KB: `413 payload_too_large`) |
 | `getLan()` | `GET /api/lan/status` | `LanStatus`: on this machine whether GAIFA is open to the network, the addresses to open and the devices signed in; on a device on the network `{remote: true, me, on}` (plan lan-access) |
 | `saveLan(patch)` | `PUT /api/lan/settings` | `LanStatus` with `restart_required` (turning it on or off applies at the next start); `409 no_password` before a password is set; refused from the network (`403 this_machine_only`) |
+| `getLanTailscale()`, `checkLanTailscale()` | `GET /api/lan/tailscale`, `POST /api/lan/tailscale/check` | `LanReach`: your phone from anywhere (plan phone-access 1.4): the tailnet, its certificate, and each check that keeps GAIFA reachable with its fix; the check reads the tailnet again and gets the certificate now; this machine only |
 | `setLanPassword(password)` | `PUT /api/lan/password` | `{ok, has_password}`; at least 12 characters; every device signs in again |
 | `signOutLanDevice(id)` | `DELETE /api/lan/sessions/{id}` | `{ok}`; `id` `"all"` signs every device out |
 | `signOutThisDevice()` | `POST /api/lan/signout` | `{ok}`: the device this page runs on |
@@ -1005,9 +1006,14 @@ interface LanStatus { remote: boolean; on: boolean; me?: LanDevice; enabled?: bo
   urls?: string[]; port?: number; https?: "off" | "also" | "only"; https_port?: number; allow?: string[]; names?: string[];
   session_days?: number; devices?: LanDevice[]; restart_required?: boolean;
   https_listening?: boolean; ca_fingerprint?: string | null;   // HTTPS for the microphone (plan lan-access 3.2–3.3)
-  tailscale?: boolean; tailnet?: LanTailnet | null }            // your tailnet too (plan phone-access 1.1)
+  tailscale?: boolean; tailnet?: LanTailnet | null;            // your tailnet too (plan phone-access 1.1)
+  tailnet_cert?: LanTailnetCert | null }                        // the tailnet name's certificate (1.3)
 interface LanTailnet { up: boolean; name: string | null; ips: string[]; magicdns: boolean; https: boolean;
   operator: boolean | null; problem: string | null; fix: string | null; peers: number }   // `tailscale status`: name is what the phone opens
+interface LanTailnetCert { name: string | null; ends: number | null; problem: string | null; fix: string | null }
+interface LanCheck { id: string; ok: boolean | null; title: string; detail: string; fix: string | null }   // ok null: couldn't tell
+interface LanReach { tailscale: boolean; on: boolean; url: string | null; tailnet: LanTailnet | null; cert: LanTailnetCert | null;
+  checks: LanCheck[]; ready: boolean }   // GET /api/lan/tailscale (plan phone-access 1.4)
 interface DoctorCheck { area: "models" | "manifests" | "paths" | "ports" | "network" | "units" | "disk" | "offline" | "repos" | "what works";   // what works: capability-enablement 1.7
                        level: "ok" | "note" | "warn" | "fail"; title: string; detail: string; fix?: string }
 interface Hardware { os: "linux" | "darwin" | "windows"; arch: string; wsl: boolean; container: string;   // plan 35.2

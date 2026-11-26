@@ -43,6 +43,18 @@ GAIFA answers only the machine it runs on until you open it to your network (pla
 
 Only addresses on this machine's own network get in (a VPN such as Tailscale only when `[hub.lan] allow` names it), never the internet. Bypass, folder levels, the hub's settings and these network settings stay on this machine. `gaifa lan devices` lists who is signed in, `gaifa lan signout --all` signs everyone out, and `gaifa lan off` closes it again.
 
+## Your phone, from anywhere
+
+With [Tailscale](https://tailscale.com/download) on this computer and on your phone, the phone reaches GAIFA on mobile data or any Wi-Fi while it runs at home (plan phone-access). Nothing is opened to the internet: Tailscale connects your own devices, and GAIFA still asks for the password. Never put `tailscale serve`, Funnel or another proxy in front of GAIFA: a proxy on this machine looks like the machine itself and skips the password.
+
+1. Install Tailscale on both and sign in to the same account.
+2. In the Tailscale admin console, turn on **MagicDNS** and **HTTPS Certificates** (DNS page). The certificate is a real one for this machine's tailnet name, so the phone shows no warning; like every public certificate, the name is listed in public certificate logs (rename the machine in the console first if you like).
+3. Let GAIFA ask for the certificate without root, once: `sudo tailscale set --operator=$USER`.
+4. `bin/gaifa lan tailscale on` (or Settings → General → Network → **Your phone, from anywhere**) lets your tailnet in, opens GAIFA to your network if it wasn't, gets the certificate and lists each check with its fix: the firewall for `tailscale0`, `sudo loginctl enable-linger $USER` so GAIFA starts after a reboot without you logging in, and turning off sleeping when idle.
+5. On the phone, open the `https://<machine>.<tailnet>.ts.net:7443` address it prints and sign in.
+
+`bin/gaifa lan tailscale status` shows the checks again; `gaifa lan tailscale off` stops letting the tailnet in (your home network stays as it is).
+
 ## How these docs work
 
 - **Environment docs** live in the mod they belong to, `services/<id>/setup/<env>.md`, so a mod's setup goes wherever the mod goes and disappears when it's deleted. Each one has the same sections: what it is, the versions tested, prerequisites, install, configuration, how to check it, what to look for, and known gaps. The format is in [mods.md §9](../mods.md#9-setup-docs).

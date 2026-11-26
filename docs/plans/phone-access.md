@@ -62,14 +62,14 @@ Touches:
   - **Origin:** `origin_ok` accepts the tailnet name on the HTTPS port.
   *Done when:* `utils/tests/lan/test_guard.py` covers, with fake addresses and a fake `status()`: a `100.x` client with the tailnet name signed in passes; the same without a cookie gets `/signin`; with `tailscale` off it is 403 `not_local`; a foreign Host from the tailnet is 421; loopback and the home Wi-Fi are unchanged.
   *As built (2026-11-26, with 1.1):* `Lan.start()` in the hub's lifespan reads the tailnet once, then every 30 s in a task (`refresh_tailnet`, in a thread); a save of `tailscale` reads it again at once. `[hub.lan] tailscale` takes effect only with `enabled`: `PUT /api/lan/settings {tailscale: true}` turns `enabled` on too (a password is still needed), and turning Tailscale off leaves the network as it was. `GET /api/lan/status` gains `tailscale` and `tailnet` (`LanTailnet`, brief §6.4). The test suite never reads the real tailnet (`conftest.py` replaces `tailscale.status`). HTTPS Certificates count only with MagicDNS. On this machine on 2026-11-26: Tailscale runs, MagicDNS is on, the operator is set, HTTPS Certificates are off (the user's switch in the admin console).
-- [ ] **1.3 A real certificate: `utils/lan/cert.py`, `app.py`.**
+- [x] **1.3 A real certificate: `utils/lan/cert.py`, `app.py`.**
   - **Getting it:** `tailscale.cert(dest) -> paths` runs `tailscale cert --cert-file data/state/lan/tls/ts.crt --key-file data/state/lan/tls/ts.key <name>` (key 0600). It renews when fewer than 30 days remain, checked at start and daily in the `Lan` task. A failure is a warning and an alert with the fix (operator, HTTPS Certificates off), never a failed start.
   - **Serving it:** the HTTPS listener (`app.py https_server`) builds its own `ssl.SSLContext` with an SNI callback. The tailnet name gets the Tailscale certificate; every other name and address keeps GAIFA's own (`server.crt`), so the home Wi-Fi works as before. A renewed certificate loads without a restart: the callback swaps the context.
   - Needs the user's answer on the machine name (§2) before it runs on the installed hub; the tests don't.
   *Done when:*
   - `utils/tests/lan/test_tailscale_cert.py`: renewal timing with a fake clock and a fake runner; the failure alerts.
   - `utils/tests/lan/test_https.py`: the SNI choice, with two test certificates and a client sending each name; a swapped certificate is served without a restart.
-- [ ] **1.4 Turning it on, and what keeps it reachable: `utils/cli.py` (`gaifa lan tailscale`), Settings → General → Network, `gaifa doctor`.**
+- [x] **1.4 Turning it on, and what keeps it reachable: `utils/cli.py` (`gaifa lan tailscale`), Settings → General → Network, `gaifa doctor`.**
   - **CLI:** `gaifa lan tailscale [on | off | status]`, standard library only. `status` reports, each with the command to fix it:
     - the tailnet name;
     - MagicDNS, HTTPS Certificates and operator;
@@ -80,12 +80,13 @@ Touches:
   - **Settings → Network:** a Tailscale group in `web/settings/blocks-lan.js`: the switch, the address to open on the phone, each check above with Copy for its command. It is read-only on a network device.
   - **Doctor:** a **Phone access** line in What works: "reachable on your tailnet", or what is missing.
   *Done when:* `utils/tests/lan/test_cli.py` (tailscale status/on/off against a fake hub and a fake `tailscale`); `settings-lan.test.mjs`; `utils/tests/core/test_doctor.py` (the new line); on the installed hub after the user's one-time Tailscale settings, `https://<name>:7443` opens on the phone over mobile data with no certificate warning.
-- [ ] **1.5 Docs.**
+- [x] **1.5 Docs.**
   - architecture §2, §5, §9 (`[hub.lan] tailscale`), §12: why no proxy may sit in front of the hub.
   - `docs/setup/README.md` gets "Your phone, from anywhere": Tailscale on both, the admin console's two switches, the operator command, `gaifa lan tailscale on`, the firewall line, linger.
   - The `gaifa` skill's loopback invariant mentions the tailnet (both skill copies).
   *Done when:* the docs and skill-copy tests pass; `gaifa docs --check --strict`.
 
+*As built (2026-11-26, 1.3–1.5 in one commit):* `tailscale.cert()` runs `tailscale cert --min-validity 720h` (Tailscale asks Let's Encrypt for a new one only when fewer than 30 days are left) into `data/state/lan/tls/ts.crt`/`ts.key`, from the `Lan` task once at start and then daily, or at once from **Check again** / `POST /api/lan/tailscale/check` / `gaifa lan tailscale on`; a failure keeps what was served and raises the alert `lan_tailscale_cert` with the fix. `app.py`'s HTTPS listener sets `Lan.sni` as its context's SNI callback (a `uvicorn.Config` subclass), so a renewed certificate is served without a restart. The checks live in `utils/lan/reach.py` behind `GET /api/lan/tailscale` (`LanReach`, this machine only): Tailscale running, MagicDNS, HTTPS Certificates, the operator, the certificate (only when the switches above allow it), firewalld's zone for `tailscale0` (its target or its open ports), linger, and suspending when idle (masked, Plasma's `powerdevilrc`, GNOME's gsettings). The Settings group is `web/settings/blocks-tailscale.js` inside `NetworkCard`; the doctor's line is in `_network` (tested in `utils/tests/lan/test_reach.py`). Checked on a scratch hub (own root, port 7079, HTTPS 7449) reached at this machine's tailnet address, so the guard saw a tailnet client: no cookie → `sign_in`, a foreign Host → 421, sign-in by the tailnet name worked, HTTPS answered by name; the checks showed HTTPS Certificates off (the user's switch) and everything else passing (firewall: FedoraWorkstation opens 1025–65535; linger on; Plasma doesn't suspend on AC); the Settings group rendered with the tailnet URL first.
 **Wire — Phase 1:** Settings → Network's Tailscale group and `gaifa lan tailscale` are live.
 
 **Checks & deliverables — Phase 1**

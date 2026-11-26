@@ -71,7 +71,7 @@ def lan_sockets(lan_cfg, port: int, has_password: bool) -> list[socket.socket] |
         return None
 
 
-def https_server(app, cfg, paths, port_http: int):
+def https_server(app, cfg, paths, port_http: int, sni=None):
     """Plan lan-access 3.2: HTTPS on `[hub.lan] https_port` for devices on the network (the microphone needs it),
     the same app on the same event loop, with GAIFA's own certificate (utils/lan/cert.py). None when it's off or
     can't start (a warning: plain HTTP still works)."""
@@ -97,8 +97,14 @@ def https_server(app, cfg, paths, port_http: int):
         def capture_signals(self):            # the main server handles Ctrl+C and SIGTERM, and stops this one
             yield
 
-    tls = Tls(uvicorn.Config(app, lifespan="off", log_level="info", timeout_keep_alive=75, timeout_graceful_shutdown=10,
-                             ssl_certfile=str(crt), ssl_keyfile=str(key)))
+    class TlsConfig(uvicorn.Config):
+        def load(self) -> None:               # phone-access 1.3: the tailnet name gets Tailscale's certificate (Lan.sni)
+            super().load()
+            if sni is not None and self.ssl is not None:
+                self.ssl.sni_callback = sni
+
+    tls = Tls(TlsConfig(app, lifespan="off", log_level="info", timeout_keep_alive=75, timeout_graceful_shutdown=10,
+                        ssl_certfile=str(crt), ssl_keyfile=str(key)))
     return tls, socks
 
 
@@ -176,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"gaifa: can't listen on {cfg.hub.host}:{port}: {e.strerror}", file=sys.stderr)
             return 1
     else:
-        tls = https_server(app, cfg, paths, port)
+        tls = https_server(app, cfg, paths, port, sni=hub.lan.sni)
         if tls:
             hub.lan.https_listening = True
         log.info("open to the network: devices sign in at %s", ", ".join(hub.lan.urls()[:2]) or f"this machine's address, port {port}")

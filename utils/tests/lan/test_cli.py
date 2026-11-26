@@ -78,3 +78,55 @@ def test_a_password_is_never_an_argument(hub, monkeypatch, capsys):
     monkeypatch.setattr(cli_lan.sys.stdin, "isatty", lambda: False)
     assert run(lan_cmd="password") == 2
     assert "never an argument" in capsys.readouterr().err
+
+
+# ---- plan phone-access 1.4: gaifa lan tailscale ---------------------------------------------------------------------
+
+REACH = {"tailscale": True, "on": True, "url": "https://box.tail1234.ts.net:7443", "ready": False,
+         "tailnet": {"up": True, "name": "box.tail1234.ts.net"}, "cert": None,
+         "checks": [{"id": "tailscale", "ok": True, "title": "Tailscale runs here", "detail": "2 other device(s)", "fix": None},
+                    {"id": "linger", "ok": False, "title": "GAIFA starts after a reboot without you logging in", "detail": "",
+                     "fix": "sudo loginctl enable-linger me"}]}
+
+
+@pytest.fixture
+def ts_hub(hub):
+    real = hub.call
+
+    def call(method, path, body=None, timeout=10):
+        if path.startswith("/api/lan/tailscale"):
+            hub.calls.append((method, path, body))
+            return REACH
+        if path == "/api/lan/settings" and "tailscale" in (body or {}):
+            hub.calls.append((method, path, body))
+            hub.st["enabled"] = hub.st["enabled"] or body["tailscale"]
+            return {**hub.st, "restart_required": not hub.st["listening"]}
+        return real(method, path, body, timeout)
+    cli.call = call
+    return hub
+
+
+def test_tailscale_status_prints_each_check_and_its_fix(ts_hub, capsys):
+    assert run(lan_cmd="tailscale", ts_cmd=None) == 0
+    out = capsys.readouterr().out
+    assert "Almost: fix what's marked !! below, then open https://box.tail1234.ts.net:7443" in out and "ok  Tailscale runs here" in out
+    assert "!!  GAIFA starts after a reboot" in out and "fix: sudo loginctl enable-linger me" in out
+
+
+def test_tailscale_on_sets_a_password_restarts_and_gets_the_certificate(ts_hub, monkeypatch, capsys):
+    monkeypatch.setattr(cli_lan.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli_lan.getpass, "getpass", lambda prompt="": "a long enough password")
+    assert run(lan_cmd="tailscale", ts_cmd="on") == 0
+    assert ("PUT", "/api/lan/settings", {"tailscale": True}) in ts_hub.calls
+    assert ("POST", "/api/lan/tailscale/check", None) in ts_hub.calls and ts_hub.restarts == 1
+    assert ts_hub.calls.index(("PUT", "/api/lan/password", {"password": "a long enough password"})) < ts_hub.calls.index(("PUT", "/api/lan/settings", {"tailscale": True}))
+    assert "certificate" in capsys.readouterr().out
+
+
+def test_tailscale_off_and_json(ts_hub, capsys):
+    ts_hub.st.update(enabled=True, listening=True, has_password=True)
+    assert run(lan_cmd="tailscale", ts_cmd="off") == 0
+    assert ("PUT", "/api/lan/settings", {"tailscale": False}) in ts_hub.calls and ts_hub.restarts == 0
+    capsys.readouterr()
+    assert run(lan_cmd="tailscale", ts_cmd="status", json=True) == 0
+    assert '"url": "https://box.tail1234.ts.net:7443"' in capsys.readouterr().out

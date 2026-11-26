@@ -992,6 +992,33 @@ class LanTailnet(_Model):
     peers: int = Field(0, description="The other devices on the tailnet")
 
 
+class LanTailnetCert(_Model):
+    """The tailnet name's certificate from `tailscale cert` (plan phone-access 1.3)."""
+    name: str | None = None
+    ends: float | None = Field(None, description="When it ends (Tailscale renews it 30 days before)")
+    problem: str | None = Field(None, description="Why the last try failed (what was served stays)")
+    fix: str | None = None
+
+
+class LanCheck(_Model):
+    id: str
+    ok: bool | None = Field(description="null: couldn't tell")
+    title: str
+    detail: str = ""
+    fix: str | None = Field(None, description="The command or switch that fixes it (GAIFA runs none)")
+
+
+class LanReach(_Model):
+    """`GET /api/lan/tailscale` (plan phone-access 1.4): your phone from anywhere, and what keeps GAIFA reachable."""
+    tailscale: bool = Field(description="[hub.lan] tailscale")
+    on: bool = Field(description="Tailnet devices can sign in now")
+    url: str | None = Field(None, description="What to open on the phone")
+    tailnet: LanTailnet | None = None
+    cert: LanTailnetCert | None = None
+    checks: list[LanCheck]
+    ready: bool = Field(description="No check failed")
+
+
 class LanStatus(_Model):
     """`GET /api/lan/status`: this machine's view; a device on the network gets `remote`, `me` and `on` only."""
     remote: bool
@@ -1013,6 +1040,7 @@ class LanStatus(_Model):
     ca_fingerprint: str | None = Field(None, description="GAIFA's certificate authority's SHA-256 fingerprint, to compare on a device (/lan/trust)")
     tailscale: bool | None = Field(None, description="Your tailnet's devices may sign in too ([hub.lan] tailscale, plan phone-access 1.1)")
     tailnet: LanTailnet | None = None
+    tailnet_cert: LanTailnetCert | None = Field(None, description="The tailnet name's certificate (plan phone-access 1.3)")
 
 
 class LanOk(_Model):

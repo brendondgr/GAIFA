@@ -34,6 +34,7 @@ export const METHOD_AREA = {
   readWebPage: 'webpages', getWebReading: 'webpages',
   listMentions: 'mentions',
   getUiStore: 'ui_store', saveUiStore: 'ui_store',
+  getLanTailscale: 'lan', checkLanTailscale: 'lan',   // plan phone-access 1.4
   getLan: 'lan', saveLan: 'lan', setLanPassword: 'lan', signOutLanDevice: 'lan', signOutThisDevice: 'lan', restartHub: 'system',
   getSetupPlan: 'setup', startSetup: 'setup', getSetupJob: 'setup', cancelSetup: 'setup', testSetup: 'setup', getSetupPrompt: 'setup',   // capability-enablement 3.1–3.4
 };
@@ -204,6 +205,8 @@ export function createHttpApi(base = '', { fetch: fetchFn = globalThis.fetch?.bi
     getUiStore: scope => req('GET', `/api/ui/store/${enc(scope)}`),
     getLan: () => req('GET', '/api/lan/status'),                                     // plan lan-access 2.2: devices on your network
     saveLan: patch => req('PUT', '/api/lan/settings', { json: patch }),
+    getLanTailscale: () => req('GET', '/api/lan/tailscale'),                        // plan phone-access 1.4: your tailnet and its checks
+    checkLanTailscale: () => req('POST', '/api/lan/tailscale/check'),
     setLanPassword: password => req('PUT', '/api/lan/password', { json: { password } }),
     signOutLanDevice: id => req('DELETE', `/api/lan/sessions/${enc(id)}`),
     signOutThisDevice: () => req('POST', '/api/lan/signout'),

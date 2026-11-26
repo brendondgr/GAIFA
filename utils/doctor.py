@@ -187,6 +187,17 @@ def _network(hub: Any) -> list[dict[str, Any]]:
                              "gaifa lan off"))
     else:
         out.append(check("network", "ok", "GAIFA answers this machine only"))
+    if lan is not None and lan.tailnet_on:                      # phone-access 1.4: your phone from anywhere
+        from utils.lan import reach
+
+        bad = [c for c in reach.checks(lan) if c["ok"] is False]
+        t = lan.tailnet
+        if bad:
+            out.append(check("what works", "warn", f"your phone from anywhere: {len(bad)} thing(s) to fix",
+                             "; ".join(f"{c['title']}: {c['detail']}" for c in bad), bad[0]["fix"] or "gaifa lan tailscale status"))
+        else:
+            out.append(check("what works", "ok", "your phone from anywhere: reachable on your tailnet",
+                             f"https://{t.name}:{lan.cfg.https_port}" if t is not None and t.name else ""))
     for s in hub.services.list() if hub.services else []:
         if s.up and not s.external:
             wide = sorted(ip for ip in _listen_addrs(s.port) if not is_loopback(ip))

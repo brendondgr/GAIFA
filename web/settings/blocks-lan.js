@@ -6,6 +6,7 @@
 
 import { h, T, MONO } from '../chat/chat-ui.js';
 import { Toggle, label11 } from './rows.js';
+import { TailscaleGroup } from './blocks-tailscale.js';
 
 const R = () => globalThis.React;
 export const MIN_PASSWORD = 12;
@@ -104,6 +105,7 @@ export function NetworkCard({ ctx }) {
         h('code', { key: 'c' }, '/lan/trust'), ' on that device). Certificate fingerprint: ', h('code', { key: 'f', style: { fontFamily: MONO, overflowWrap: 'anywhere' } }, st.ca_fingerprint || '—')]
       : 'No HTTPS (Settings → [hub.lan] https, or openssl is missing): voice mode and dictation won’t work on other devices.') : null,
     pwForm,
+    h(TailscaleGroup, { ctx, st, copy, onSaved: load }),                     // plan phone-access 1.4
     st.enabled ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
       h('div', { style: { fontSize: 12.5, fontWeight: 600 } }, 'If other devices can’t reach it'),
       h('div', { style: { fontSize: 12.5, color: T.mut } }, 'This machine’s firewall blocks the port. Run this once in a terminal (it needs your password; GAIFA never runs sudo):'),

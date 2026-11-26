@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import ssl
 import time
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,8 @@ from utils.lan import tailscale
 from utils.lan.auth import Auth
 
 REFRESH_S = 30.0
+CERT_CHECK_S = 86400.0                                 # tailscale cert again once a day (it renews 30 days early)
+CERT_ALERT = "lan_tailscale_cert"
 log = logging.getLogger(__name__)
 
 
@@ -35,6 +38,12 @@ class Lan:
         self._fixed = ifaces                              # tests
         self.tailnet = tailnet                            # this machine on its tailnet (phone-access 1.1), read by watch()
         self._watch: asyncio.Task[Any] | None = None
+        self.tls_dir = state_dir / "lan" / "tls"
+        self.alerts: Any = None                           # hub.alerts, from start()
+        self.ts_ctx: ssl.SSLContext | None = None         # the tailnet name's certificate (phone-access 1.3), served by sni()
+        self.ts_name: str | None = None
+        self.ts_cert: dict[str, Any] = {"name": None, "ends": None, "problem": None, "fix": None}
+        self._cert_at = 0.0
         self._at = 0.0
         self._nets: list[addresses.Net] = []
         self._hosts: set[str] = set()
@@ -46,8 +55,10 @@ class Lan:
         self._at = 0.0
         return self.tailnet
 
-    async def start(self) -> None:
-        """Reads the tailnet once (so its name is a known Host from the first request), then every REFRESH_S."""
+    async def start(self, alerts: Any = None) -> None:
+        """Reads the tailnet once (so its name is a known Host from the first request), then every REFRESH_S; the
+        tailnet name's certificate in the same task (it may take a minute the first time)."""
+        self.alerts = alerts
         try:
             await asyncio.wait_for(self.refresh_tailnet(), tailscale.TIMEOUT_S * 2)
         except Exception:  # noqa: BLE001 - Tailscale never stops the hub
@@ -56,11 +67,52 @@ class Lan:
 
     async def _loop(self) -> None:
         while True:
+            try:
+                if self.cert_due():
+                    await self.renew_cert()
+            except Exception:  # noqa: BLE001
+                log.warning("Tailscale's certificate", exc_info=True)
             await asyncio.sleep(REFRESH_S)
             try:
                 await self.refresh_tailnet()
             except Exception:  # noqa: BLE001
                 log.warning("couldn't read Tailscale's status", exc_info=True)
+
+    # ---- the tailnet name's certificate (phone-access 1.3) -----------------------------------
+
+    def cert_due(self) -> bool:
+        t = self.tailnet
+        if not self.tailnet_on or t is None or not t.up or not t.name:
+            return False
+        return t.name != self.ts_name or time.monotonic() - self._cert_at > CERT_CHECK_S or not self._cert_at
+
+    async def renew_cert(self) -> dict[str, Any]:
+        """`tailscale cert` (renewed by Tailscale when due) and the context `sni()` serves; a failure keeps what was
+        served and raises an alert with the fix."""
+        self._cert_at = time.monotonic()
+        t = self.tailnet
+        try:
+            crt, key = await asyncio.to_thread(tailscale.cert, t, self.tls_dir)
+            ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+            ctx.load_cert_chain(str(crt), str(key))
+        except (tailscale.TailscaleError, OSError, ssl.SSLError) as e:
+            self.ts_cert = {**self.ts_cert, "name": t.name if t else None, "problem": str(e), "fix": getattr(e, "fix", None)}
+            if self.alerts is not None:
+                self.alerts.set(CERT_ALERT, "warn", f"Your phone gets no trusted certificate for {t.name if t else 'GAIFA'}: {e}"
+                                + (f" Fix: {e.fix}" if getattr(e, "fix", None) else ""),
+                                action={"label": "Network", "route": "#/settings/general"})
+            return self.ts_cert
+        self.ts_ctx, self.ts_name = ctx, t.name
+        cur = cert._current(crt)
+        self.ts_cert = {"name": t.name, "ends": cur[1] if cur else None, "problem": None, "fix": None}
+        if self.alerts is not None:
+            self.alerts.clear(CERT_ALERT)
+        return self.ts_cert
+
+    def sni(self, sslobj: ssl.SSLObject | ssl.SSLSocket, server_name: str | None, _ctx: ssl.SSLContext) -> None:
+        """The HTTPS listener's SNI callback: the tailnet name gets Tailscale's certificate, anything else GAIFA's own."""
+        if server_name and self.ts_ctx is not None and self.tailnet_on and server_name.lower() == self.ts_name:
+            sslobj.context = self.ts_ctx
 
     async def close(self) -> None:
         if self._watch is not None:
@@ -127,4 +179,5 @@ class Lan:
                 "https_port": self.cfg.https_port, "allow": list(self.cfg.allow), "names": list(self.cfg.names),
                 "session_days": self.cfg.session_days, "devices": self.auth.devices(), "https_listening": self.https_listening,
                 "ca_fingerprint": cert.fingerprint(self.auth.folder.parent),
-                "tailscale": bool(getattr(self.cfg, "tailscale", False)), "tailnet": self.tailnet.as_dict() if self.tailnet else None}
+                "tailscale": bool(getattr(self.cfg, "tailscale", False)), "tailnet": self.tailnet.as_dict() if self.tailnet else None,
+                "tailnet_cert": dict(self.ts_cert) if self.ts_cert.get("name") else None}

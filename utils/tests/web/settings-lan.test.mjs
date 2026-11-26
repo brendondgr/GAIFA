@@ -38,3 +38,25 @@ test('the mock: a password first, then on, and a restart to open it', async () =
   assert.equal(st.restart_required, true);
   assert.deepEqual((await api.restartHub()), { restarting: true });
 });
+
+// plan phone-access 1.4: Your phone, from anywhere
+const TS = await import(pathToFileURL(path.join(root, 'web/settings/blocks-tailscale.js')).href).catch(e => ({ skip: e }));
+
+test('the tailnet: where it stands', { skip: TS.skip && 'needs the page modules' }, () => {
+  const up = { up: true, name: 'box.tail1234.ts.net' };
+  assert.equal(TS.tailscaleSummary(null), 'Reading Tailscale…');
+  assert.equal(TS.tailscaleSummary({ tailnet: { up: false, problem: 'Tailscale isn’t installed on this machine' } }), 'Tailscale: Tailscale isn’t installed on this machine');
+  assert.equal(TS.tailscaleSummary({ tailscale: false, tailnet: up }), 'Off: this machine is box.tail1234.ts.net on your tailnet');
+  assert.equal(TS.tailscaleSummary({ tailscale: true, on: false, tailnet: up }), 'On: GAIFA isn’t listening on the network yet');
+  assert.equal(TS.tailscaleSummary({ tailscale: true, on: true, tailnet: up, checks: [{ ok: true }, { ok: null }] }), 'On · reachable from anywhere on your tailnet');
+  assert.equal(TS.tailscaleSummary({ tailscale: true, on: true, tailnet: up, checks: [{ ok: false }, { ok: false }] }), 'On · 2 things to fix');
+  assert.deepEqual([true, false, null].map(TS.checkMark), ['✓', '!', '?']);
+});
+
+test('the mock answers the tailnet calls', async () => {
+  const api = M.createMockApi();
+  const r = await api.getLanTailscale();
+  assert.equal(r.tailnet.name, 'box.tail1234.ts.net');
+  assert.ok(Array.isArray(r.checks) && r.checks.every(c => 'ok' in c && 'title' in c));
+  assert.deepEqual(Object.keys(await api.checkLanTailscale()).sort(), Object.keys(r).sort());
+});

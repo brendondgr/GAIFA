@@ -7,6 +7,8 @@
     PUT    /api/lan/settings          this machine only: {enabled?, allow?, names?, https?, session_days?, tailscale?}
     PUT    /api/lan/password          this machine only: {password}; signs every device out
     DELETE /api/lan/sessions/{id}     this machine only: sign a device out ("all": every one)
+    GET    /api/lan/tailscale         this machine only: the tailnet, its certificate, what keeps GAIFA reachable (phone-access 1.4)
+    POST   /api/lan/tailscale/check   read the tailnet again and get its certificate now
 
 The guard (`utils/lan/guard.py`) refuses the this-machine-only writes from the network (`limits.py`).
 """
@@ -22,7 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from utils.lan import addresses
-from utils.api_models import LanOk, LanStatus
+from utils.api_models import LanOk, LanReach, LanStatus
 from utils.lan.auth import COOKIE, MIN_LENGTH
 
 router = APIRouter(tags=["lan"])
@@ -154,6 +156,38 @@ async def drop_session(sid: str, request: Request) -> dict[str, Any]:
     if not lan.auth.sign_out(sid):
         raise HubError(404, "not_found", f"no device {sid!r}")
     return {"ok": True}
+
+
+async def _reach(lan: Any) -> dict[str, Any]:
+    import asyncio
+
+    from utils.lan import reach
+
+    checks = await asyncio.to_thread(reach.checks, lan)
+    t = lan.tailnet
+    url = f"https://{t.name}:{lan.cfg.https_port}" if t is not None and t.up and t.name and lan.cfg.https != "off" else None
+    return {"tailscale": bool(lan.cfg.tailscale), "on": lan.tailnet_on and lan.on, "url": url,
+            "tailnet": t.as_dict() if t else None, "cert": dict(lan.ts_cert) if lan.ts_cert.get("name") else None,
+            "checks": checks, "ready": all(c["ok"] is not False for c in checks)}
+
+
+@router.get("/api/lan/tailscale", summary="Your phone from anywhere (plan phone-access 1.4): the tailnet, its certificate and "
+            "what keeps GAIFA reachable, each with its fix; this machine only", response_model=LanReach)
+async def tailscale_status(request: Request) -> dict[str, Any]:
+    lan = _lan(request)
+    if _remote(request) is not None:
+        raise HubError(403, "this_machine_only", "The tailnet's checks are shown on the GAIFA machine.")
+    return await _reach(lan)
+
+
+@router.post("/api/lan/tailscale/check", summary="Read the tailnet again and get its certificate now (it renews itself daily)",
+             response_model=LanReach)
+async def tailscale_check(request: Request) -> dict[str, Any]:
+    lan = _lan(request)
+    await lan.refresh_tailnet()
+    if lan.tailnet_on and lan.tailnet is not None and lan.tailnet.up:
+        await lan.renew_cert()
+    return await _reach(lan)
 
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

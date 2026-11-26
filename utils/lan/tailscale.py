@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, Callable
 
 #: every tailnet's addresses (Tailscale's CGNAT range and its IPv6 prefix)
@@ -106,3 +107,60 @@ def status(run: Run | None = None) -> Tailnet:
     if not t.up:
         return t
     return replace(t, operator=_operator(run))
+
+
+# ---- a real certificate for the tailnet name (phone-access 1.3) -----------------------------------------------------
+
+#: renew when fewer days than this are left (Let's Encrypt certificates last 90 days)
+RENEW_DAYS = 30
+CERT_TIMEOUT_S = 120.0
+
+
+class TailscaleError(Exception):
+    def __init__(self, message: str, fix: str | None = None) -> None:
+        super().__init__(message)
+        self.fix = fix
+
+
+def cert_problem(t: Tailnet | None) -> tuple[str, str | None] | None:
+    """Why `tailscale cert` can't run for this tailnet, with the fix; None when it can."""
+    if t is None or not t.up:
+        return ((t.problem if t else None) or "Tailscale's state isn't known yet"), (t.fix if t else None)
+    if not t.magicdns or not t.name:
+        return "MagicDNS is off on your tailnet", "turn on MagicDNS: https://login.tailscale.com/admin/dns"
+    if not t.https:
+        return "HTTPS Certificates are off on your tailnet", "turn on HTTPS Certificates: https://login.tailscale.com/admin/dns"
+    if t.operator is False:
+        return "this user may not run tailscale cert", "sudo tailscale set --operator=$USER"
+    return None
+
+
+def cert(t: Tailnet, folder: Path, run: Run | None = None) -> tuple[Path, Path]:
+    """`tailscale cert` for this machine's tailnet name into `folder` (ts.crt, ts.key 0600): Tailscale keeps the
+    certificate and asks Let's Encrypt for a new one only when fewer than RENEW_DAYS are left."""
+    if (why := cert_problem(t)) is not None:
+        raise TailscaleError(*why)
+    folder.mkdir(parents=True, exist_ok=True)
+    crt, key = folder / "ts.crt", folder / "ts.key"
+    new_crt, new_key = folder / ".ts.crt.new", folder / ".ts.key.new"
+    run = run or (lambda args: _run_long(args))
+    code, _, err = run(["tailscale", "cert", "--cert-file", str(new_crt), "--key-file", str(new_key),
+                        "--min-validity", f"{RENEW_DAYS * 24}h", str(t.name)])
+    if code != 0 or not new_crt.is_file() or not new_key.is_file():
+        for p in (new_crt, new_key):
+            p.unlink(missing_ok=True)
+        msg = (err or "").strip().splitlines()[-1:] or [f"exit {code}"]
+        fix = "sudo tailscale set --operator=$USER" if "access denied" in (err or "").lower() else None
+        raise TailscaleError(f"tailscale cert failed: {msg[0][:300]}", fix)
+    os.chmod(new_key, 0o600)
+    os.replace(new_key, key)
+    os.replace(new_crt, crt)
+    return crt, key
+
+
+def _run_long(args: list[str]) -> tuple[int, str, str]:
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=CERT_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 127, "", str(e)
+    return r.returncode, r.stdout, r.stderr

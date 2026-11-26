@@ -6,6 +6,8 @@
     gaifa lan password          sets the password devices sign in with (every device signs in again)
     gaifa lan devices           the devices signed in
     gaifa lan signout <id>|--all
+    gaifa lan tailscale [status|on|off]   your phone from anywhere (plan phone-access 1.4): the tailnet and what keeps
+                                          GAIFA reachable, each check with the command that fixes it
 """
 
 from __future__ import annotations
@@ -90,6 +92,51 @@ def _print_status(st: dict[str, Any]) -> None:
         print(f"  {d['id']}  {d['label']:<24} {d['addr']:<16} last used {_ago(d.get('last'))}")
 
 
+def _print_reach(r: dict[str, Any]) -> None:
+    t = r.get("tailnet") or {}
+    if r.get("on") and r.get("url") and r.get("ready"):
+        print(f"Your phone, from anywhere: open {r['url']} (with Tailscale on the phone).")
+    elif r.get("on") and r.get("url"):
+        print(f"Almost: fix what's marked !! below, then open {r['url']} on the phone (with Tailscale on it).")
+    elif r.get("tailscale"):
+        print("Tailscale is turned on in GAIFA, but your tailnet can't reach it yet:")
+    else:
+        print("Your tailnet isn't let in (gaifa lan tailscale on)." + (f" This machine is {t['name']} on it." if t.get("name") else ""))
+    for c in r.get("checks", []):
+        mark = {True: "ok ", False: "!! ", None: "?  "}[c.get("ok")]
+        print(f"  {mark} {c['title']}" + (f": {c['detail']}" if c.get("detail") else ""))
+        if c.get("fix"):
+            print(f"       fix: {c['fix']}")
+
+
+def _tailscale(args: argparse.Namespace, st: dict[str, Any]) -> int:
+    action = getattr(args, "ts_cmd", None) or "status"
+    if action in ("on", "off"):
+        on = action == "on"
+        if on and not st.get("has_password"):
+            pw = _ask_password()
+            if pw is None:
+                return 2
+            _set_password(pw)
+        r = cli.call("PUT", "/api/lan/settings", {"tailscale": on})
+        if r.get("restart_required"):
+            print("Restarting GAIFA…")
+            cli.cmd_restart(argparse.Namespace(id=None))
+            cli.wait_up(30)
+        if on:
+            print("Getting the tailnet's certificate (the first time takes up to a minute)…")
+            r = cli.call("POST", "/api/lan/tailscale/check", timeout=150)
+        else:
+            r = cli.call("GET", "/api/lan/tailscale")
+    else:
+        r = cli.call("GET", "/api/lan/tailscale")
+    if getattr(args, "json", False):
+        print(json.dumps(r, indent=1))
+    else:
+        _print_reach(r)
+    return 0
+
+
 def cmd(args: argparse.Namespace) -> int:
     action = args.lan_cmd or "status"
     try:
@@ -107,6 +154,8 @@ def cmd(args: argparse.Namespace) -> int:
             else:
                 _print_status(st)
             return 0
+        if action == "tailscale":
+            return _tailscale(args, st)
         if action == "devices":
             for d in st.get("devices", []):
                 print(f"{d['id']}  {d['label']:<24} {d['addr']:<16} last used {_ago(d.get('last'))}")
@@ -152,7 +201,7 @@ def cmd(args: argparse.Namespace) -> int:
 
 
 def add_parser(sub: Any) -> None:
-    p = sub.add_parser("lan", help="other devices on your network: status | on | off | password | devices | signout")
+    p = sub.add_parser("lan", help="other devices on your network: status | on | off | password | devices | signout | tailscale")
     ls = p.add_subparsers(dest="lan_cmd", metavar="action")
     s = ls.add_parser("status", help="on or off, the addresses to open, the devices signed in")
     s.add_argument("--json", action="store_true")
@@ -163,4 +212,10 @@ def add_parser(sub: Any) -> None:
     so = ls.add_parser("signout", help="sign a device out")
     so.add_argument("id", nargs="?")
     so.add_argument("--all", action="store_true")
+    ts = ls.add_parser("tailscale", help="your phone from anywhere: your tailnet, its certificate, what keeps GAIFA reachable")
+    tss = ts.add_subparsers(dest="ts_cmd", metavar="action")
+    tst = tss.add_parser("status", help="the tailnet and each check, with the command that fixes it")
+    tst.add_argument("--json", action="store_true")
+    tss.add_parser("on", help="let your tailnet in (opens GAIFA to your network too) and get the certificate")
+    tss.add_parser("off", help="stop letting the tailnet in (your home network stays as it is)")
     p.set_defaults(fn=cmd, json=False)

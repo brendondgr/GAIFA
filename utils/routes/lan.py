@@ -4,7 +4,7 @@
     POST   /api/lan/signin            {password} → the device's cookie; 401 wrong_password, 429 locked
     POST   /api/lan/signout           this device
     GET    /api/lan/status            this machine: on, URLs, devices; a device on the network: its own session
-    PUT    /api/lan/settings          this machine only: {enabled?, allow?, names?, https?, session_days?}
+    PUT    /api/lan/settings          this machine only: {enabled?, allow?, names?, https?, session_days?, tailscale?}
     PUT    /api/lan/password          this machine only: {password}; signs every device out
     DELETE /api/lan/sessions/{id}     this machine only: sign a device out ("all": every one)
 
@@ -42,6 +42,7 @@ class LanSettings(BaseModel):
     names: list[str] | None = Field(None, max_length=16)
     https: str | None = Field(None, pattern=r"^(off|also|only)$")
     session_days: int | None = Field(None, ge=1, le=365)
+    tailscale: bool | None = None
 
 
 def _lan(request: Request):
@@ -117,6 +118,8 @@ async def save_settings(body: LanSettings, request: Request) -> dict[str, Any]:
             changes["names"] = config_mod.Replace([n.strip().lower() for n in changes["names"] if n.strip()] or None)
     except ValueError as e:
         raise HubError(422, "invalid_settings", str(e)) from None
+    if changes.get("tailscale") and not changes.get("enabled", lan.cfg.enabled):
+        changes["enabled"] = True               # the tailnet comes in through the network listener (phone-access 1.1)
     if changes.get("enabled") and not lan.auth.has_password():
         raise HubError(409, "no_password", "Set a password first: every device on the network will need it.")
     was = lan.cfg.enabled
@@ -127,6 +130,8 @@ async def save_settings(body: LanSettings, request: Request) -> dict[str, Any]:
     hub.config = cfg
     lan.reconfigure(cfg.hub.lan)
     restart = cfg.hub.lan.enabled != lan.listening and (cfg.hub.lan.enabled or was)
+    if "tailscale" in changes:
+        await lan.refresh_tailnet()
     if hub.activity and "enabled" in changes:
         await hub.activity.add(("GAIFA opened to the network" if cfg.hub.lan.enabled else "GAIFA closed to the network")
                                + (" (restart GAIFA to apply)" if restart else ""))

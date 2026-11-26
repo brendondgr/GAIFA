@@ -138,3 +138,82 @@ async def test_a_websocket_without_a_session_is_closed(app):
 def test_the_sign_in_cookie_never_reaches_a_mod():
     assert _without_session("a=1; gaifa_session=SECRET; b=2") == "a=1; b=2"
     assert _without_session("gaifa_session=SECRET") == ""
+
+
+# ---- plan phone-access 1.2: the tailnet ----------------------------------------------------------------------------
+
+TS_NAME = "box.tail1234.ts.net"
+TS_PHONE = "100.90.1.2"
+
+
+def tailnet(app, on=True):
+    from utils.lan.tailscale import Tailnet
+
+    lan = app.state.hub.lan
+    lan.tailnet = Tailnet(name=TS_NAME, ips=("100.101.102.103", "fd7a:115c:a1e0::1"), magicdns=True, https=True)
+    lan.reconfigure(LanCfg(enabled=True, tailscale=on))
+    return lan
+
+
+async def test_a_tailnet_device_signs_in_by_the_tailnet_name(app):
+    tailnet(app)
+    async with device(app, TS_PHONE, f"{TS_NAME}:7000") as c:
+        r = await c.get("/api/sessions")
+        assert r.status_code == 401 and r.json()["code"] == "sign_in"        # let in as far as the sign-in, no further
+        r = await c.post("/api/lan/signin", json={"password": PASSWORD}, headers={"Origin": f"http://{TS_NAME}:7000"})
+        assert r.status_code == 200, r.text
+        assert (await c.get("/api/sessions")).status_code == 200
+    async with device(app, TS_PHONE, "100.101.102.103:7000") as c:      # by the tailnet address too
+        assert (await c.get("/api/sessions")).json()["code"] == "sign_in"
+    async with device(app, "fd7a:115c:a1e0::9", "[fd7a:115c:a1e0::1]:7000") as c:
+        assert (await c.get("/api/sessions")).json()["code"] == "sign_in"
+
+
+async def test_the_tailnet_is_refused_with_tailscale_off(app):
+    tailnet(app, on=False)
+    async with device(app, TS_PHONE, f"{TS_NAME}:7000") as c:
+        r = await c.get("/api/sessions")
+        assert r.status_code == 403 and r.json()["code"] == "not_local"
+    async with device(app) as c:                                          # the home Wi-Fi is unchanged
+        assert (await c.get("/api/sessions")).json()["code"] == "sign_in"
+
+
+async def test_the_tailnet_name_is_only_a_host_for_the_tailnet_when_on(app):
+    tailnet(app)
+    async with device(app, TS_PHONE, "evil.example:7000") as c:
+        assert (await c.get("/api/sessions")).status_code == 421
+    async with device(app, TS_PHONE, f"{TS_NAME}:7000") as c:            # another site's page can't post
+        r = await c.post("/api/lan/signin", json={"password": PASSWORD}, headers={"Origin": "http://evil.example"})
+        assert r.status_code == 403 and r.json()["code"] == "cross_origin"
+    lan = tailnet(app, on=False)
+    assert TS_NAME not in lan.hosts()
+
+
+async def test_the_tailnet_url_comes_first(app):
+    lan = tailnet(app)
+    lan.https_listening = True
+    urls = lan.urls()
+    assert urls[:2] == [f"https://{TS_NAME}:7443", f"http://{TS_NAME}:7000"]
+    st = lan.status()
+    assert st["tailscale"] is True and st["tailnet"]["name"] == TS_NAME and st["tailnet"]["up"] is True
+    lan = tailnet(app, on=False)
+    assert not any(TS_NAME in u for u in lan.urls())
+
+
+async def test_turning_tailscale_on_opens_the_network_and_is_saved(app):
+    lan = app.state.hub.lan
+    lan.reconfigure(LanCfg(enabled=False))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=("127.0.0.1", 5000)), base_url="http://127.0.0.1:7000") as here:
+        r = await here.put("/api/lan/settings", json={"tailscale": True})
+        assert r.status_code == 200, r.text
+        st = r.json()
+        assert st["enabled"] is True and st["tailscale"] is True and "tailnet" in st
+        assert app.state.hub.config.hub.lan.tailscale is True and lan.tailnet_on
+        r = await here.put("/api/lan/settings", json={"tailscale": False})
+        assert r.json()["tailscale"] is False and r.json()["enabled"] is True     # the network stays as it was
+    c = await signed_in(app)                                                  # never from the network
+    try:
+        r = await c.put("/api/lan/settings", json={"tailscale": True}, headers={"Origin": f"http://{HOST}"})
+        assert r.status_code == 403 and r.json()["code"] == "this_machine_only"
+    finally:
+        await c.aclose()

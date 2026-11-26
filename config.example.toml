@@ -13,6 +13,7 @@ backend = "auto"            # how mods run: auto (systemd units where there's a 
 # bind = "all"              # all: every address, so a new Wi-Fi address is followed | one of this machine's private addresses
 # allow = []                # more networks that count as yours, such as Tailscale's "100.64.0.0/10"; never the internet
 # names = []                # more host names devices may use (this machine's name and <name>.local always work)
+# tailscale = false         # your phone from anywhere (plan phone-access): your tailnet's devices sign in too, at this machine's tailnet name
 # session_days = 30         # a device stays signed in this long without being used
 # https = "also"            # off | also (HTTPS on https_port as well: the microphone needs it) | only (http redirects there)
 # https_port = 7443

@@ -979,6 +979,19 @@ class LanDevice(_Model):
     last: float
 
 
+class LanTailnet(_Model):
+    """This machine on its Tailscale network (plan phone-access 1.1): what `tailscale status` says."""
+    up: bool = Field(description="Tailscale runs and is logged in here")
+    name: str | None = Field(None, description="This machine's tailnet name (MagicDNS), what the phone opens: box.tail1234.ts.net")
+    ips: list[str] = []
+    magicdns: bool = False
+    https: bool = Field(False, description="HTTPS Certificates are on for the tailnet (a real certificate for the name)")
+    operator: bool | None = Field(None, description="This user may run tailscale cert without root; null: unknown")
+    problem: str | None = Field(None, description="Why it can't be used")
+    fix: str | None = Field(None, description="The command that fixes it")
+    peers: int = Field(0, description="The other devices on the tailnet")
+
+
 class LanStatus(_Model):
     """`GET /api/lan/status`: this machine's view; a device on the network gets `remote`, `me` and `on` only."""
     remote: bool
@@ -998,6 +1011,8 @@ class LanStatus(_Model):
     restart_required: bool | None = Field(None, description="After a save: turning it on or off applies once GAIFA restarts")
     https_listening: bool | None = Field(None, description="HTTPS is served on https_port (plan lan-access 3.2)")
     ca_fingerprint: str | None = Field(None, description="GAIFA's certificate authority's SHA-256 fingerprint, to compare on a device (/lan/trust)")
+    tailscale: bool | None = Field(None, description="Your tailnet's devices may sign in too ([hub.lan] tailscale, plan phone-access 1.1)")
+    tailnet: LanTailnet | None = None
 
 
 class LanOk(_Model):

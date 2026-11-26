@@ -70,6 +70,8 @@ def _isolated(tmp_path_factory, monkeypatch):
     subprocess included) can touch the real repo's services/ or the installed hub."""
     scratch = tmp_path_factory.mktemp("isolated-root")
     (scratch / "services").mkdir()
+    from utils.lan import tailscale as tailscale_mod   # a test hub never reads this machine's real tailnet (phone-access 1.1)
+    monkeypatch.setattr(tailscale_mod, "status", lambda run=None: tailscale_mod.Tailnet(problem="not read in tests"))
     monkeypatch.setenv("GAIFA_ROOT", str(scratch))
     monkeypatch.setenv("GAIFA_URL", "http://127.0.0.1:1")
     from utils.tools import judge as judge_mod      # the judge and screening never reach the real relay

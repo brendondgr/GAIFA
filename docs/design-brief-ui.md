@@ -1004,7 +1004,10 @@ interface LanDevice { id: string; label: string; addr: string; first: number; la
 interface LanStatus { remote: boolean; on: boolean; me?: LanDevice; enabled?: boolean; listening?: boolean; has_password?: boolean;
   urls?: string[]; port?: number; https?: "off" | "also" | "only"; https_port?: number; allow?: string[]; names?: string[];
   session_days?: number; devices?: LanDevice[]; restart_required?: boolean;
-  https_listening?: boolean; ca_fingerprint?: string | null }   // HTTPS for the microphone (plan lan-access 3.2–3.3)
+  https_listening?: boolean; ca_fingerprint?: string | null;   // HTTPS for the microphone (plan lan-access 3.2–3.3)
+  tailscale?: boolean; tailnet?: LanTailnet | null }            // your tailnet too (plan phone-access 1.1)
+interface LanTailnet { up: boolean; name: string | null; ips: string[]; magicdns: boolean; https: boolean;
+  operator: boolean | null; problem: string | null; fix: string | null; peers: number }   // `tailscale status`: name is what the phone opens
 interface DoctorCheck { area: "models" | "manifests" | "paths" | "ports" | "network" | "units" | "disk" | "offline" | "repos" | "what works";   // what works: capability-enablement 1.7
                        level: "ok" | "note" | "warn" | "fail"; title: string; detail: string; fix?: string }
 interface Hardware { os: "linux" | "darwin" | "windows"; arch: string; wsl: boolean; container: string;   // plan 35.2

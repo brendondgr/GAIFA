@@ -187,6 +187,9 @@ def create_app(paths: Paths, config: Config, backend: Any = None, options: Optio
             hub.activity = ActivityLog(hub.db, hub.bus)
             await hub.activity.load()
             hub.alerts = Alerts(hub.bus)
+            # 3b. this machine on its tailnet (phone-access 1.1): read once now, then every 30 s
+            await hub.lan.start()
+            stack.push_async_callback(hub.lan.close)
             # 4. models registry: load registry.json (status is computed when read).
             hub.registry = Registry(paths, hub.bus, hub.activity, hub.alerts)
             hub.registry.load()

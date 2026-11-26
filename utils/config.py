@@ -38,6 +38,7 @@ class LanCfg(_Strict):
     bind: str = "all"                                 # all: every address (a new Wi-Fi address is followed) | one of this machine's
     allow: list[str] = Field([], max_length=16)       # more networks that count as yours (a VPN: Tailscale's 100.64.0.0/10)
     names: list[str] = Field([], max_length=16)       # more host names devices may use (this machine's name and .local always)
+    tailscale: bool = False                           # phone-access 1.1: your tailnet too (its addresses and this machine's tailnet name), with enabled
     session_days: int = Field(30, ge=1, le=365)       # how long a device stays signed in without being used
     https: Literal["off", "also", "only"] = "also"    # Phase 3: HTTPS on https_port too (the microphone needs it) | only (http redirects)
     https_port: int = Field(7443, ge=1, le=65535)

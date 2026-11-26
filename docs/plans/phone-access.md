@@ -1,6 +1,6 @@
 # Plan: GAIFA as an app on your Android phone, from anywhere
 
-**Asked for:** 2026-11-26 · **Status:** Planned
+**Asked for:** 2026-11-26 · **Status:** In progress
 
 ## 1. Introduction
 
@@ -52,15 +52,16 @@ Touches:
 
 ## Phase 1 — Reaching GAIFA over Tailscale (M)
 
-- [ ] **1.1 Finding Tailscale: `utils/lan/tailscale.py`, `[hub.lan] tailscale`.**
+- [x] **1.1 Finding Tailscale: `utils/lan/tailscale.py`, `[hub.lan] tailscale`.**
   - **`utils/lan/tailscale.py`:** `status() -> Tailnet | None` from `tailscale status --json` (the `tailscale` command; none or not logged in → None with why): `{name: "<machine>.<tailnet>.ts.net", ips: [...], magicdns: bool, https: bool (CertDomains present), operator_ok: bool}`. It caches for 30 s and makes no call at import.
   - **Config:** `LanCfg.tailscale: bool = False` in `utils/config.py` and `config.example.toml`. Turning it on needs `enabled` (the network listener); a save with `tailscale = true` and `enabled = false` turns `enabled` on and says so.
   *Done when:* `utils/tests/lan/test_tailscale.py` covers parsing a recorded `status --json` (logged in; logged out; no MagicDNS; no HTTPS certs) with a fake runner, plus a missing command. `utils/tests/settings/test_lan.py` gains the `tailscale` key.
-- [ ] **1.2 Letting the tailnet in: `utils/lan/addresses.py`, `utils/lan/guard.py` (through `Lan`).**
+- [x] **1.2 Letting the tailnet in: `utils/lan/addresses.py`, `utils/lan/guard.py` (through `Lan`).**
   - **Who:** with `tailscale` on, `is_local` accepts the tailnet ranges (§2). `interfaces()` keeps skipping `tailscale*` for the home network's own subnets, so the tailnet is admitted by its ranges, not as "this machine's network".
   - **Host:** `host_names()` adds the machine's tailnet name and tailnet addresses from `status()`, so `https://<machine>.<tailnet>.ts.net:7443` and `http://100.x.y.z:7000` pass the `bad_host` check. `urls()` lists the tailnet URL first when on.
   - **Origin:** `origin_ok` accepts the tailnet name on the HTTPS port.
   *Done when:* `utils/tests/lan/test_guard.py` covers, with fake addresses and a fake `status()`: a `100.x` client with the tailnet name signed in passes; the same without a cookie gets `/signin`; with `tailscale` off it is 403 `not_local`; a foreign Host from the tailnet is 421; loopback and the home Wi-Fi are unchanged.
+  *As built (2026-11-26, with 1.1):* `Lan.start()` in the hub's lifespan reads the tailnet once, then every 30 s in a task (`refresh_tailnet`, in a thread); a save of `tailscale` reads it again at once. `[hub.lan] tailscale` takes effect only with `enabled`: `PUT /api/lan/settings {tailscale: true}` turns `enabled` on too (a password is still needed), and turning Tailscale off leaves the network as it was. `GET /api/lan/status` gains `tailscale` and `tailnet` (`LanTailnet`, brief §6.4). The test suite never reads the real tailnet (`conftest.py` replaces `tailscale.status`). HTTPS Certificates count only with MagicDNS. On this machine on 2026-11-26: Tailscale runs, MagicDNS is on, the operator is set, HTTPS Certificates are off (the user's switch in the admin console).
 - [ ] **1.3 A real certificate: `utils/lan/cert.py`, `app.py`.**
   - **Getting it:** `tailscale.cert(dest) -> paths` runs `tailscale cert --cert-file data/state/lan/tls/ts.crt --key-file data/state/lan/tls/ts.key <name>` (key 0600). It renews when fewer than 30 days remain, checked at start and daily in the `Lan` task. A failure is a warning and an alert with the fix (operator, HTTPS Certificates off), never a failed start.
   - **Serving it:** the HTTPS listener (`app.py https_server`) builds its own `ssl.SSLContext` with an SNI callback. The tailnet name gets the Tailscale certificate; every other name and address keeps GAIFA's own (`server.crt`), so the home Wi-Fi works as before. A renewed certificate loads without a restart: the callback swaps the context.

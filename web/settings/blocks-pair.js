@@ -46,7 +46,7 @@ export function PairPhone({ ctx, st, copy }) {
       h('button', { type: 'button', style: btn(), onClick: make }, code && left ? 'New link' : 'Add a phone')),
     err ? h('div', { role: 'alert', style: { fontSize: 13, color: T.rd } }, err.detail || String(err.message || err)) : null,
     code && left ? h('div', { style: { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: 10, borderRadius: 8, background: T.inset } },
-      svg ? h('div', { role: 'img', 'aria-label': 'QR code of the pairing link', style: { width: 168, height: 168, background: '#fff', padding: 8, borderRadius: 6 },
+      svg ? h('div', { role: 'img', 'aria-label': 'QR code of the pairing link', style: { flex: '0 0 168px', width: 168, height: 168, boxSizing: 'border-box', background: '#fff', padding: 8, borderRadius: 6 },
         dangerouslySetInnerHTML: { __html: svg } }) : null,
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 220px', minWidth: 0 } },
         h('div', { style: { fontSize: 12.5 } }, svg ? 'Scan it with the phone’s camera, or open this link on it:' : 'Open this link on the phone:'),

@@ -63,5 +63,7 @@ export function TailscaleGroup({ ctx, st, onSaved, copy }) {
           h('code', { style: { fontFamily: MONO, fontSize: 12, overflowWrap: 'anywhere', flex: '1 1 220px' } }, c.fix),
           h('button', { type: 'button', style: btn(), onClick: () => copy(c.fix) }, 'Copy')) : null))) : null,
     r?.tailscale ? h('button', { type: 'button', disabled: busy, style: btn({ alignSelf: 'flex-start' }), onClick: () => act(() => api.checkLanTailscale()) },
-      busy ? 'Checking…' : 'Check again') : null);
+      busy ? 'Checking…' : 'Check again') : null,
+    h('div', { style: { fontSize: 12.5, color: T.mut } }, 'How Chat looks on your phone: ',   // phone-access 3.1
+      h('a', { href: '/lab', target: '_blank', rel: 'noopener', style: { color: T.acc } }, 'the phone layout lab'), '.'));
 }

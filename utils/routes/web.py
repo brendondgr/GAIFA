@@ -79,6 +79,12 @@ async def index(request: Request) -> HTMLResponse:
     return HTMLResponse(html, headers={**NO_CACHE, "Vary": "Sec-Fetch-Mode"})
 
 
+@router.get("/lab", response_class=HTMLResponse)
+async def lab(request: Request) -> HTMLResponse:
+    """The phone layout lab (phone-access 3.1): Chat in phone-sized frames of the scripted demo, and `[ui.phone]`'s choices."""
+    return HTMLResponse(_read(request, "lab.html"), headers=NO_CACHE)
+
+
 @router.get("/{name}.dc.html", response_class=HTMLResponse)
 async def component(request: Request, name: str) -> HTMLResponse:
     if "/" in name or name.startswith("."):

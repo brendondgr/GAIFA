@@ -213,7 +213,7 @@ export function Composer({ draft, setDraft, attachments, setAttachments, onSend,
   const toggleAtt = o => setAttachments(a => a.some(x => x.id === o.id) ? a.filter(x => x.id !== o.id) : [...a, o]);
   return h('div', { style: { flex: 'none', padding: '0 12px 12px', background: T.bg } },
     h('div', { style: { maxWidth: COL, margin: '0 auto', position: 'relative' } },
-      dock && dock.length ? h('div', { role: 'region', 'aria-label': 'Waiting for you', style: { display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 8, maxHeight: '50vh', overflowY: 'auto', minWidth: 0 } },
+      dock && dock.length ? h('div', { role: 'region', 'aria-label': 'Waiting for you', className: 'aichat-dock', style: { display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 8, maxHeight: '50vh', overflowY: 'auto', minWidth: 0 } },
         dock.length > 1 ? h('div', { style: { ...label11, color: T.pu } }, `Waiting for you · ${dock.length}`) : null, dock) : null,
       queue || null,     // the queue strip (chat-queue.js)
       mItems.length ? h(MentionList, { items: mItems, sel: Math.min(mSel, mItems.length - 1), onPick: pickM }) : null,

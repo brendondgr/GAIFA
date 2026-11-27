@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from .store import new_id
 
 MAX_THREADS = 64
-WATCHED = ("project", "project_source", "task", "task_run", "agent_child")   # events about no one chat: watch=projects, tasks or workflows
+WATCHED = ("project", "project_source", "task", "task_run", "agent_child", "pending")   # events about no one chat: watch=projects, tasks or workflows (pending: phone-access 3.2)
 HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
@@ -89,16 +89,16 @@ def add_stream_routes(app: FastAPI, A: Callable[[Request], Any], thread_or_404: 
                                     "seq and a `ready` for it, then live events and deltas of all of them (each has `thread_id`); "
                                     "an unknown thread gets `{type: 'gone', thread_id}`")
     async def streams(request: Request, threads: str = "", watch: str = "") -> StreamingResponse:
-        """`watch=projects` (plan projects 1.2), `watch=tasks` (scheduled-tasks 1.3), `watch=workflows` or a comma list of
-        them (the Chat page sends all three on one connection): also every `project`, `project_source`, `agent_child`,
-        `task` and `task_run` event, which belong to no chat."""
+        """`watch=projects` (plan projects 1.2), `watch=tasks` (scheduled-tasks 1.3), `watch=workflows`, `watch=pending`
+        (phone-access 3.2) or a comma list of them (the Chat page sends all four on one connection): also every
+        `project`, `project_source`, `agent_child`, `task`, `task_run` and `pending` event, which belong to no chat."""
         agent = A(request)
         wanted = parse_threads(threads)
         known = [(tid, after) for tid, after in wanted if agent.store.thread(tid) is not None]
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(4000)
         for tid, _ in known:                       # before the replay, so nothing that happens meanwhile is missed
             agent.live.subscribe(tid, q)
-        watching = bool({"projects", "tasks", "workflows"} & set(watch.split(",")))   # workflows: agent-workflows 3.1
+        watching = bool({"projects", "tasks", "workflows", "pending"} & set(watch.split(",")))   # workflows: agent-workflows 3.1; pending: phone-access 3.2
         if watching:
             agent.live.watchers.add(q)
         sid, carried = new_id("s_"), {tid for tid, _ in known}

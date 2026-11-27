@@ -41,6 +41,9 @@ density = "compact"         # or "comfortable"
 # [ui.chat]      steps = "fold" | "split" (Steps between messages), environment (a new chat's), [ui.chat.list] (the chat list's view:
 #                show = "chats" | "archived" | "both", group = "environment" | "project" | "date" | "none", env_order, chat_order, collapsed)
 # [ui.overview]  view = "dashboard" | "table" | "timeline" ("services", from before, opens the dashboard), timeline_range, services_range (1h, 6h, 24h, 7d)
+# [ui.phone]     Chat on a phone, chosen on the /lab page (phone-access 3.1): width = 600 | 700 | 760, home = "chat" | "list", swipe,
+#                menus = "sheet" | "dropdown", buttons = 44 | 48 | 56, dock = "row" | "stacked", needs_you = "sidebar" | "header" | "both",
+#                one_tap, text = 15 | 16 | 17
 
 [services]
 order = ["relay", "lcpp", "tts", "gen3d", "comfy", "opencode"]

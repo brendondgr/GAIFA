@@ -15,6 +15,7 @@
   ],
   "shortcuts": [
     { "name": "New chat", "url": "/#/chat", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Needs you", "url": "/#/chat/pending", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Calendar", "url": "/#/calendar", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

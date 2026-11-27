@@ -2,7 +2,8 @@
 // mod. A plain ES module on the page's React; Hub.dc.html mounts `ChatPage` for #/chat,
 // #/chat/<thread id>, #/chat/all (every chat, chat-all.js), #/chat/projects (the projects grid, chat-projects.js; plan
 // projects 5.1), #/chat/projects/<id> (a project's page, chat-project.js), #/chat/tasks (the scheduled tasks, chat-tasks.js; plan
-// scheduled-tasks 4.2) and #/chat/tasks/<id> (a task's page, chat-task.js); all but the chats are drawn in the main area
+// scheduled-tasks 4.2), #/chat/tasks/<id> (a task's page, chat-task.js) and #/chat/pending (Needs you, chat-pending.js; plan
+// phone-access 3.2); all but the chats are drawn in the main area
 // instead of the panes (thread ids start with t_, so they never clash). Written by us (web/PATCHES.md). The page keeps the list and what every chat shares;
 // each open chat is a `ChatPane` (chat-pane.js, chat-split plan 1.2).
 //
@@ -14,7 +15,7 @@
 // A mod gives its own with `[ui] chat = "ui/chat.js"` (plan 44.1, chat-mods.js): its setup(chat) gets these.
 
 import { noModel } from './chat-nomodel.js';
-import { h, T, Icon, Btn, useWidth } from './chat-ui.js';
+import { h, T, Icon, Btn, useWidth, setSheets } from './chat-ui.js';
 import { MD_CSS, installCopy } from './chat-md.js';
 import { CARD_CSS } from './chat-cards.js';
 import './chat-forms.js';
@@ -36,6 +37,8 @@ import { ProjectChats } from './chat-project-groups.js';
 import { ProjectPage } from './chat-project.js';
 import { TasksPage, TasksEntry } from './chat-tasks.js';
 import { TaskPage } from './chat-task.js';
+import { PendingPage, NeedsYouEntry, NeedsYouBell, usePending } from './chat-pending.js';
+import { usePhonePrefs, isPhone, labOverride } from '../phone-prefs.js';
 import { single, panes, activePane, setTid, setActive, dropTids, loadLayout, saveLayout, splitPane } from './chat-layout.js';
 import './chat-agents.js';
 import { CONTROLS_CSS } from './chat-controls.js';
@@ -58,7 +61,13 @@ export { ParamCard } from './chat-forms.js';
 
 const R = () => globalThis.React;
 const LIST_PAGE = 20;     // chats in the list, flat or by date, before Show all (plan chat-history 2.4)
-const PAGE_CSS = `.aichat-box:focus-within{border-color:var(--bdh,#3A4A63)!important}`;
+const PAGE_CSS = `.aichat-box:focus-within{border-color:var(--bdh,#3A4A63)!important}`
+  // phone-access 3.1: Chat in its phone layout ([ui.phone]: the text size, a docked card's buttons and their rows)
+  + `.aichat-phone .aichat-md{font-size:var(--phone-text,16px)}.aichat-phone .aichat-box textarea{font-size:16px!important}`
+  + `.aichat-phone .aichat-dock button{min-height:var(--tap,48px)}.aichat-phone .aichat-dock .aichat-opt{min-height:var(--tap,48px)}`
+  + `.aichat-phone .aichat-kbd{display:none}.aichat-phone[data-dock=stacked] .aichat-cardbtns{flex-direction:column;align-items:stretch}`
+  + `.aichat-phone[data-dock=stacked] .aichat-cardbtns>*{width:100%;justify-content:center}`;
+const EDGE = 24, SWIPE = 50;   // phone-access 3.1: a swipe from within EDGE px of the left edge, SWIPE px across, opens the list
 
 let shared = null;
 /** One client per page load, shared by the Chat page and Settings → Agent. */
@@ -89,6 +98,7 @@ function withRoute(L, tid) {
 export function subPage(route) {
   const p = route?.parts || [];
   if (p[1] === 'all') return { page: 'all' };
+  if (p[1] === 'pending') return { page: 'pending' };   // phone-access 3.2
   if (p[1] === 'tasks') return p[2] ? { page: 'task', kid: decodeURIComponent(p[2]) } : { page: 'tasks' };
   if (p[1] !== 'projects') return null;
   return p[2] ? { page: 'project', pid: decodeURIComponent(p[2]) } : { page: 'projects' };
@@ -99,11 +109,18 @@ const DOWN = new Set(['service_not_running', 'service_not_found', 'service_faile
 export function ChatPage({ api, route, toast = () => {}, confirm, openOutput, openSessions, go = x => { location.hash = x; } }) {
   const React = R(), { useState, useEffect, useRef, useMemo } = React;
   const c = getChatClient(api), sub = subPage(route), allPage = sub?.page === 'all', tid = sub ? null : route?.parts?.[1] || null;   // chat-history 3.1, projects 5.1
-  const [rootRef, width] = useWidth(1000), narrow = width < 760;
+  const P = usePhonePrefs();                       // phone-access 3.1: [ui.phone], or the lab's choices in its frames
+  const [rootRef, width] = useWidth(typeof window !== 'undefined' ? window.innerWidth : 1000), narrow = isPhone(width, P);   // the window's width before the first measure, so a phone starts as one
+  setSheets(narrow && P.menus === 'sheet');
+  useEffect(() => () => setSheets(false), []);
+  const listMode = narrow && P.home === 'list';    // the chat list is the phone's home; a chat opens over it
+  const [composing, setComposing] = useState(false);
+  const listHome = listMode && !tid && !sub && !composing;
+  const pending = usePending(c);                   // phone-access 3.2: Needs you
   const narrowRef = useRef(narrow); narrowRef.current = narrow;
   const [threads, setThreads] = useState([]), [listLoading, setListLoading] = useState(true), [q, setQ] = useState(''), [total, setTotal] = useState(null);
   const [models, setModels] = useState(null), [settings, setSettings] = useState(null), [tools, setTools] = useState(null);
-  const [drawer, setDrawer] = useState(false), [down, setDown] = useState(null);
+  const [drawer, setDrawer] = useState(() => !!labOverride()?.drawer), [down, setDown] = useState(null);   // the /lab page's list frame opens with it
   const [judge, setJudge] = useState(null);       // GET /api/judge/status: Auto is offered while its model answers (plan 30.5)
   const [llm, setLlm] = useState(null);           // capability-enablement 6.3: the agent's model server, from its status
   const [envs, setEnvs] = useState(null), [listKey, setListKey] = useState(0);   // plan 41.2
@@ -122,14 +139,15 @@ export function ChatPage({ api, route, toast = () => {}, confirm, openOutput, op
     setLayout(L => (tid ? withRoute(L, tid) : setTid(L, activePane(L).id, null)));
   }, [tid, sub?.page]);
   const act = activePane(layout);
-  useEffect(() => { if (!sub && (act.tid || null) !== tid) go(act.tid ? '#/chat/' + act.tid : '#/chat'); }, [act.id, act.tid]);   // not on a page: leaving it is the route's
+  useEffect(() => { if (!sub && !(listMode && !tid) && (act.tid || null) !== tid) go(act.tid ? '#/chat/' + act.tid : '#/chat'); }, [act.id, act.tid]);   // the list as home stays on #/chat   // not on a page: leaving it is the route's
   const bus = useRef(null); if (!bus.current) bus.current = new EventTarget();
   const setListView = v => saveView(v);
   const relist = () => setListKey(n => n + 1);
   const loadRef = useRef(null);
   const fail = e => { if (c.live && (DOWN.has(e?.code) || e?.status === 502 || e?.status === 503)) setDown(e); else toast(e?.detail || String(e?.message || e), 'error'); };
   const openIn = (paneId, id) => setLayout(L => setActive(setTid(L, paneId, id), paneId));
-  const newChat = env => { setCmd(x => ({ n: (x?.n || 0) + 1, type: 'new', env, pane: lref.current.active })); setDrawer(false); };
+  const newChat = env => { setCmd(x => ({ n: (x?.n || 0) + 1, type: 'new', env, pane: lref.current.active })); setDrawer(false); setComposing(true); };
+  const toList = () => { setComposing(false); setDrawer(false); go('#/chat'); };   // phone-access 3.1: back to the list, the phone's home
 
   // ---- data ----
   const loadList = async () => {
@@ -244,7 +262,9 @@ export function ChatPage({ api, route, toast = () => {}, confirm, openOutput, op
     reloadList: () => loadRef.current?.(),
     addThread: th => { setThreads(l => [th, ...l]); relist(); },
     envDeleted: ids => { setThreads(l => l.filter(x => !ids.includes(x.id))); relist(); setLayout(L => dropTids(L, ids)); },
-    onMenu: narrow ? () => setDrawer(true) : null,
+    onMenu: listMode ? toList : narrow ? () => setDrawer(true) : null,
+    menuIcon: listMode ? 'chevL' : 'menu',
+    bell: narrow && P.needs_you !== 'sidebar' && c.pending ? h(NeedsYouBell, { count: pending.count, onGo: () => setDrawer(false) }) : null,   // phone-access 3.2
     banner: down ? h('div', { role: 'alert', style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 14px', background: T.trd, borderBottom: '1px solid ' + T.rd, fontSize: 12.5 } },
       h('span', { style: { color: T.rd, display: 'flex' } }, h(Icon, { d: 'alert', size: 15 })),
       h('span', { style: { flex: 1, minWidth: 200 } }, h('strong', null, 'The agent isn’t running. '), down.detail || ''),
@@ -262,8 +282,9 @@ export function ChatPage({ api, route, toast = () => {}, confirm, openOutput, op
   const list = h(ThreadList, { threads, loading: listLoading, activeId: tid, q, onQ: setQ,
     showAll: !['environment', 'project'].includes(grouping) || q.trim() ? showAllOf(threads.length, total, LIST_PAGE) : null,   // chat-history 2.4: 20, then Show all
     onShowAll: () => { setDrawer(false); go('#/chat/all' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : '')); },
-    onNew: () => newChat(), onOpen: () => setDrawer(false), onRename: rename, onArchive: archive, onDelete: remove, onClose: narrow ? () => setDrawer(false) : null, onSessions: openSessions ? () => { setDrawer(false); openSessions(); } : null,
+    onNew: () => newChat(), onOpen: () => setDrawer(false), onRename: rename, onArchive: archive, onDelete: remove, onClose: narrow && !listHome ? () => setDrawer(false) : null, onSessions: openSessions ? () => { setDrawer(false); openSessions(); } : null,
     view: listView, onView: setListView, canGroup: !!envs, canProjects: projects.length > 0, itemProps,
+    needsRow: c.pending && (!narrow || P.needs_you !== 'header') ? h(NeedsYouEntry, { count: pending.count, active: sub?.page === 'pending', onGo: () => setDrawer(false) }) : null,   // phone-access 3.2
     projectsRow: c.projects ? h(ProjectsEntry, { projects, active: sub?.page === 'projects' || sub?.page === 'project', current: sub?.page === 'project' ? sub.pid : null, go, onGo: () => setDrawer(false) }) : null,   // plan projects 5.4
     tasksRow: c.tasks ? h(TasksEntry, { tasks, active: sub?.page === 'tasks' || sub?.page === 'task', current: sub?.page === 'task' ? sub.kid : null, onGo: () => setDrawer(false) }) : null,   // scheduled-tasks 4.2
     groupLabel: grouping === 'date' ? 'Chats by date' : grouping === 'project' ? 'Chats by project' : 'Chats by environment',
@@ -272,18 +293,29 @@ export function ChatPage({ api, route, toast = () => {}, confirm, openOutput, op
       : grouping === 'project' ? h(ProjectChats, { c, projects, view: listView, onView: setListView, known: threads, reloadKey: listKey,   // plan projects 5.4
         renderItem, onNewIn: newInProject, onError: fail, go })
       : grouping === 'date' && threads.length ? h(DateSections, { threads, view: listView, renderItem }) : null });   // chat-history 2.3
-  return h('div', { ref: rootRef, style: { display: 'flex', height: '100%', minHeight: 0, position: 'relative', overflow: 'hidden', background: T.bg } },
+  const swipe = useRef(null);                      // phone-access 3.1: a swipe from the left edge opens the list, one to the left closes it
+  const touch = narrow && P.swipe && !listHome ? {
+    onTouchStart: e => { const p = e.touches[0], x = p.clientX - (rootRef.current?.getBoundingClientRect().left || 0); swipe.current = drawer || x < EDGE ? { x: p.clientX, y: p.clientY } : null; },
+    onTouchEnd: e => {
+      const s = swipe.current, p = e.changedTouches[0]; swipe.current = null;
+      if (!s || Math.abs(p.clientY - s.y) > 40) return;
+      if (!drawer && p.clientX - s.x > SWIPE) setDrawer(true); else if (drawer && s.x - p.clientX > SWIPE) setDrawer(false);
+    } } : {};
+  return h('div', { ref: rootRef, className: narrow ? 'aichat-phone' : undefined, 'data-dock': narrow ? P.dock : undefined, ...touch,
+    style: { display: 'flex', height: '100%', minHeight: 0, position: 'relative', overflow: 'hidden', background: T.bg, '--tap': P.buttons + 'px', '--phone-text': P.text + 'px' } },
     narrow ? null : h('div', { style: { width: 248, flex: 'none', borderRight: '1px solid ' + T.bd, minHeight: 0 } }, list),
+    listHome ? h('div', { style: { flex: 1, minWidth: 0, minHeight: 0 } }, list) :
     narrow && drawer ? h(React.Fragment, null,
       h('div', { onClick: () => setDrawer(false), 'aria-hidden': true, style: { position: 'absolute', inset: 0, zIndex: 40, background: T.ov } }),
       h('div', { style: { position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 41, width: 'min(300px, 86%)', borderRight: '1px solid ' + T.bds, boxShadow: '0 0 40px rgba(0,0,0,.4)' } }, list)) : null,
-    allPage ? h(AllChats, { c, view: listView, onView: setListView, envs, projects, project0: route?.params?.project || '', q0: route?.params?.q || '', reloadKey: listKey, bus: bus.current, itemProps,
+    listHome ? null : allPage ? h(AllChats, { c, view: listView, onView: setListView, envs, projects, project0: route?.params?.project || '', q0: route?.params?.q || '', reloadKey: listKey, bus: bus.current, itemProps,
       actions: { rename, archive, remove }, onError: fail, onMenu: narrow ? () => setDrawer(true) : null,
       onBack: () => go(act.tid ? '#/chat/' + act.tid : '#/chat') }) :
     sub?.page === 'projects' ? h(ProjectsPage, { c, toast, go, onMenu: narrow ? () => setDrawer(true) : null }) :
     sub?.page === 'project' ? h(ProjectPage, { key: sub.pid, shared: sh, pid: sub.pid, go }) :
     sub?.page === 'tasks' ? h(TasksPage, { shared: sh, go }) :
     sub?.page === 'task' ? h(TaskPage, { key: sub.kid, shared: sh, kid: sub.kid, go }) :
+    sub?.page === 'pending' ? h(PendingPage, { shared: sh, pending, buttons: !narrow || P.one_tap }) :
     h(SplitView, { layout, setLayout, narrow, maxPanes: c.live && !c.sharedStream ? MAX_PANES : Infinity, onRefuse: m => toast(m, 'error'),
       titleOf: id => threads.find(t => t.id === id)?.title || null,
       renderPane: (p, { active, tools, grip }) => h(ChatPane, { shared: sh, tid: p.tid, paneId: p.id, cmd, grip, paneTools: tools,

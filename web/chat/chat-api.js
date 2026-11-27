@@ -20,6 +20,7 @@
 //   runAllows(kid, rid) addAllows(kid, body) runLog(kid, rid) watchTasks(onEvent)   (plan scheduled-tasks)
 //   tree(tid) requests(tid, {waiting}) decideRequest(tid, rid, {approve, reason, remember} | {answers}) seenChild(tid) watchWorkflows(onEvent)
 //                                                                                   (plan agent-workflows 3.1: sub-agents)
+//   pending() watchPending(onEvent)                                                 (phone-access 3.2: Needs you)
 //
 // Errors are ChatError {status, detail, code, data}; status 0 means GAIFA didn't answer.
 
@@ -122,6 +123,7 @@ export function createLiveClient({ base = '', fetch: f = globalThis.fetch?.bind(
     ...projectCalls(req, watch),                                                           // plan projects 1.3
     ...taskCalls(req, watch),                                                              // plan scheduled-tasks 4.1
     ...workflowCalls(req, watch),                                                          // plan agent-workflows 3.1
+    ...pendingCalls(req, watch),                                                           // phone-access 3.2
     searchChats: (q, limit = 8) => req('GET', '/v1/chats/search' + qs({ q, limit })).then(r => r.results || []),  // plan 28.5
     create: (body = {}) => req('POST', '/v1/threads', body),
     get: tid => req('GET', T(tid)),
@@ -228,7 +230,16 @@ export function workflowCalls(req, watch) {
     watchWorkflows: onEvent => watch(ev => ev.type === 'agent_child' && onEvent?.(ev)),
   };
 }
-// The events about no one chat (projects, tasks, sub-agents) on ONE /v1/streams connection for every listener: a
+// Everything waiting on you, across chats (phone-access 3.2): {items: [{thread, title, kind, id, approval_id, decide_in,
+// tool, risk, summary, created, scheduled, one_tap, child?, label?}], count}. watchPending(onEvent) hears `{type:
+// 'pending', count}` when the list changed.
+export function pendingCalls(req, watch) {
+  return {
+    pending: () => req('GET', '/v1/pending'),
+    watchPending: onEvent => watch(ev => ev.type === 'pending' && onEvent?.(ev)),
+  };
+}
+// The events about no one chat (projects, tasks, sub-agents, pending) on ONE /v1/streams connection for every listener: a
 // browser keeps about six connections to the hub over HTTP/1.1, and one each for projects, tasks and workflows next to
 // /api/events and the chats' stream left none for ordinary requests (the chat list stayed at Loading…). It opens with
 // the first listener, closes after the last and reconnects on errors; each listener picks its own events.
@@ -238,7 +249,7 @@ export function sharedWatch(url, ES = globalThis.EventSource) {
   const open = () => {
     timer = null;
     if (!listeners.size || !ES) return;
-    es = new ES(url('/v1/streams?threads=&watch=projects,tasks,workflows'));
+    es = new ES(url('/v1/streams?threads=&watch=projects,tasks,workflows,pending'));
     es.onopen = () => { tries = 0; };
     es.onmessage = m => { let ev; try { ev = JSON.parse(m.data); } catch { return; } for (const on of [...listeners]) on(ev); };
     es.onerror = () => { es.close(); es = null; if (listeners.size) timer = setTimeout(open, Math.min(10000, 800 * 2 ** tries++)); };

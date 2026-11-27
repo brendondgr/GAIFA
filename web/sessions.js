@@ -4,6 +4,7 @@
 // mounts it in a dialog (from the Chat page and the palette) and as Settings → Sessions.
 
 import { h, T, MONO, Icon, Btn, Badge, inputSt, label11, fmtAgo } from './chat/chat-ui.js';
+import { labOverride } from './phone-prefs.js';
 
 const R = () => globalThis.React;
 const GB = 1e9;
@@ -128,7 +129,7 @@ export function RestorePrompt({ api, onRestore }) {
   React.useEffect(() => {
     let dismissed = false;
     try { dismissed = sessionStorage.getItem(DISMISS) === '1'; } catch { /* private window */ }
-    if (dismissed) return;
+    if (dismissed || labOverride()) return;   // not in the /lab page's frames (phone-access 3.1)
     api.getSessionState?.().then(x => { if (x?.unclean_shutdown && x.last_auto && !x.restoring) setSt(x); }).catch(() => {});
   }, []);
   if (!st) return null;

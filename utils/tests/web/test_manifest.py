@@ -26,6 +26,7 @@ def test_the_manifest_makes_an_installable_app():
         assert f"{w}x{h}" == i["sizes"], i["src"]
     for s in m.get("shortcuts", []):
         assert s["url"].startswith("/#/")
+    assert "/#/chat/pending" in {s["url"] for s in m["shortcuts"]}      # phone-access 3.2: Needs you
 
 
 def test_the_page_links_it():

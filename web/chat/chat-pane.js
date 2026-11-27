@@ -364,7 +364,7 @@ export function ChatPane({ shared, tid = null, paneId = null, cmd = null, onOpen
       onRename: title => shared.rename(thread, title), meter: live.meter, meterOpen, setMeterOpen, onCompact: () => c.compact(tid).then(() => toast('Compacted', 'success'), fail), compacts,
       learn: thread ? !(thread.settings || {}).no_learn : null, onLearn: thread && !thread.settings?.spawn ? on => setGroups({ ...(thread.settings || {}), no_learn: !on }) : null,   // a sub-agent never learns
       parent: parentRow,                                                                    // agent-workflows 3.5
-      running, state: thread?.state, onBranch: events.length ? () => forkAt(view.lastSeq, null) : null, onMenu: shared.onMenu, narrow: width < 700, grip, tools: paneTools }),
+      running, state: thread?.state, onBranch: events.length ? () => forkAt(view.lastSeq, null) : null, onMenu: shared.onMenu, menuIcon: shared.menuIcon, bell: shared.bell, narrow: width < 700, grip, tools: paneTools }),
     shared.banner || null,
     conn === 'reconnecting' ? h('div', { role: 'status', style: { padding: '4px 14px', fontSize: 12, color: T.acct, background: T.tacc } }, 'Reconnecting to the chat…') : null,
     h('div', { ref: scrollRef, onScroll, style: { flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', position: 'relative' } },

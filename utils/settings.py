@@ -46,7 +46,8 @@ def _shape(cfg: config_mod.Config, svcs: list[Any], eff: Any) -> dict[str, Any]:
                      "enabled": {s.id: eff(s).enabled for s in svcs},
                      "autostart": {s.id: eff(s).autostart for s in svcs}},
         "ui": {"theme": cfg.ui.theme, "density": cfg.ui.density, "dashboard": cfg.ui.dashboard.model_dump(),
-               "nav": cfg.ui.nav.model_dump(), "chat": cfg.ui.chat.model_dump(), "overview": cfg.ui.overview.model_dump()},
+               "nav": cfg.ui.nav.model_dump(), "chat": cfg.ui.chat.model_dump(), "overview": cfg.ui.overview.model_dump(),
+               "phone": cfg.ui.phone.model_dump()},   # phone-access 3.1
         "learning": cfg.learning.model_dump(),
         "speech_input": cfg.speech_input.model_dump(),
         "speech_output": cfg.speech_output.model_dump(),   # plan 49.1
@@ -114,7 +115,7 @@ def _merge(current: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-UI_TABLES = ("chat", "overview")   # [ui.chat], [ui.overview]: saved in part, written as only what differs from the defaults
+UI_TABLES = ("chat", "overview", "phone")   # [ui.chat], [ui.overview], [ui.phone]: saved in part, written as only what differs from the defaults
 
 
 def _deep(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:

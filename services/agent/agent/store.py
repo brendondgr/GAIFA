@@ -168,6 +168,11 @@ class Store:
         """Every sub-agent of the workflow whose root chat is `root`, oldest first."""
         return [self._thread(r) for r in self._all(f"SELECT * FROM threads WHERE {SPAWN_ROOT} = ? ORDER BY created", (root,))]  # type: ignore[misc]
 
+    def waiting(self) -> list[dict[str, Any]]:
+        """Chats whose turn waits on someone, sub-agents too, newest first; archived ones left out (phone-access 3.2)."""
+        return [self._thread(r) for r in self._all("SELECT * FROM threads WHERE state = 'waiting' AND archived = 0 "  # type: ignore[misc]
+                                                    "ORDER BY updated DESC")]
+
     def spawned(self, states: tuple[str, ...]) -> list[dict[str, Any]]:
         """Sub-agents in these states, in every workflow, oldest first (the runner's queue)."""
         marks = ", ".join("?" * len(states))

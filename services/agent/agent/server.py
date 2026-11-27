@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from .hubapi import HubAPI, HubCallError
 from . import api_history, api_imports, api_memory, api_projects, api_skills, api_summaries, api_tasks, api_voice, api_workflows, api_external, docs
+from . import pending as pending_list
 from .knowledge import Knowledge
 from .llm import LLM
 from .loop import Agent, Busy, Config
@@ -254,6 +255,7 @@ def create_app(cfg: Config | None = None, db: Path | None = None, hub_url: str |
         app.state.agent = agent
         api_projects.install(agent)                                  # plan projects: what deleting one also removes
         api_tasks.install(agent)                                     # plan scheduled-tasks 1.3: a deleted project detaches its tasks
+        pending_list.install(agent)                                  # phone-access 3.2: the `pending` event
         stop = asyncio.Event()
         watcher = asyncio.create_task(hub.follow_events(agent.hub_event, stop))
         upkeep = asyncio.create_task(_upkeep(store, stop))
@@ -337,6 +339,7 @@ def create_app(cfg: Config | None = None, db: Path | None = None, hub_url: str |
     api_history.add_routes(app)                                      # calendar 8.1
     api_projects.add_routes(app)                                     # plan projects 1.2
     api_tasks.add_routes(app)                                        # plan scheduled-tasks 1.3
+    pending_list.add_routes(app)                                     # phone-access 3.2: GET /v1/pending
     api_workflows.add_routes(app)                                    # plan agent-workflows 1.1
     api_external.add_routes(app)                                     # plan agent-workflows 4.1: chats for other agents (/mcp)
 

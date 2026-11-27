@@ -165,9 +165,9 @@ export function ParamCard({ spec, outputs, api, mods, decided, onRun, onCancel, 
       h('div', { style: { paddingTop: 8 } }, h(SchemaFormHost, { formKey: key + ':rest', schema: pick(schema, rest), values: args, order: rest, api, context: others, formRef: forms.rest, onChange: v => { vals.current.rest = v; } }))) : null,
     err ? h(ErrorBox, { error: err }) : null,
     // the buttons stay in view while a long card scrolls in the dock (sticky to the dock's bottom edge)
-    h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: -1, zIndex: 1,
+    h('div', { className: 'aichat-cardbtns', style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: -1, zIndex: 1,
       background: T.card, paddingTop: 6, marginTop: -6 } }, ...footer,
-      ask2 || denying ? null : h('span', { style: { fontSize: 11.5, color: T.dim, marginLeft: 'auto' } }, choices ? 'Ctrl+Enter allows once' : 'Ctrl+Enter runs')));
+      ask2 || denying ? null : h('span', { className: 'aichat-kbd', style: { fontSize: 11.5, color: T.dim, marginLeft: 'auto' } }, choices ? 'Ctrl+Enter allows once' : 'Ctrl+Enter runs')));
 }
 
 function choiceTitle(c, cover, ask) {
@@ -309,9 +309,9 @@ function QuestionCard({ item, ctx }) {
             style: { display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 7, cursor: 'pointer', font: 'inherit', fontSize: 12.5, color: T.mut, border: '1px dashed ' + T.bds, background: 'transparent', textAlign: 'left' } },
           h(Icon, { d: 'edit', size: 12 }), 'Other…')))),
     err ? h(ErrorBox, { key: 'err', error: err }) : null,
-    h('div', { key: 'foot', style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+    h('div', { key: 'foot', className: 'aichat-cardbtns', style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
       h(Btn, { kind: 'pri', label: busy ? 'Sending…' : 'Submit', disabled: busy || !qs.every((_, i) => complete(sel, other, i)), onClick: () => submit() }),
-      h('span', { style: { fontSize: 11.5, color: T.dim } }, 'Enter picks an option · or just type a reply below')),
+      h('span', { className: 'aichat-kbd', style: { fontSize: 11.5, color: T.dim } }, 'Enter picks an option · or just type a reply below')),
   ], T.bds);
 }
 

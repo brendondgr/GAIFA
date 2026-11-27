@@ -95,6 +95,12 @@ export const inputSt = { height: 30, padding: '0 9px', borderRadius: 6, border: 
 
 // ---------- a popover anchored in a position:relative wrapper ----------
 // place: 'down-left' | 'down-right' | 'up-left' | 'up-right'
+// phone-access 3.1: on a phone with `[ui.phone] menus = "sheet"`, every chat menu opens as a sheet from the bottom (the
+// Chat page sets it while it draws in its phone layout).
+let sheets = false;
+export function setSheets(on) { sheets = !!on; }
+export const sheetsOn = () => sheets;
+
 export function Popover({ open, onClose, place = 'down-right', width = 320, children, label, style }) {
   const React = R();
   React.useEffect(() => {
@@ -104,6 +110,12 @@ export function Popover({ open, onClose, place = 'down-right', width = 320, chil
     return () => window.removeEventListener('keydown', k, true);
   }, [open]);
   if (!open) return null;
+  if (sheets) return h(React.Fragment, null,
+    h('div', { onClick: onClose, 'aria-hidden': true, style: { position: 'fixed', inset: 0, zIndex: 88, background: T.ov } }),
+    h('div', { role: 'dialog', 'aria-label': label, 'aria-modal': 'true', className: 'aichat-sheet', style: { ...style, position: 'fixed', zIndex: 89, left: 0, right: 0, bottom: 0,
+      width: 'auto', maxHeight: '75dvh', overflow: 'auto', background: T.card, borderTop: '1px solid ' + T.bds, borderRadius: '14px 14px 0 0', boxShadow: SHADOW,
+      padding: '6px 10px calc(12px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 4 } },
+      h('div', { 'aria-hidden': true, style: { width: 36, height: 4, borderRadius: 99, background: T.bds, margin: '4px auto 6px', flex: 'none' } }), children));
   const [v, hz] = place.split('-');
   return h(React.Fragment, null,
     h('div', { onClick: onClose, 'aria-hidden': true, style: { position: 'fixed', inset: 0, zIndex: 48 } }),

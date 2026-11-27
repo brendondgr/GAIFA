@@ -155,6 +155,20 @@ class OverviewCfg(_Strict):
     services_range: RANGES = "24h"               # a service's History charts
 
 
+class PhoneUiCfg(_Strict):
+    """`[ui.phone]` (phone-access 3.1): Chat on a phone, as chosen on the /lab page."""
+
+    width: Literal[600, 700, 760] = 760          # Chat takes its phone layout below this width, in px
+    home: Literal["chat", "list"] = "chat"       # Chat opens on the last chat (the list in a drawer) or on the list itself
+    swipe: bool = True                           # a swipe from the left edge opens the list
+    menus: Literal["sheet", "dropdown"] = "sheet"   # the model menu and the mode picker: sheets from the bottom, or menus
+    buttons: Literal[44, 48, 56] = 48            # the height of a docked card's buttons, in px
+    dock: Literal["row", "stacked"] = "row"      # a docked card's buttons side by side, or one per line
+    needs_you: Literal["sidebar", "header", "both"] = "both"   # where Needs you is: a row in the list, a bell in the header
+    one_tap: bool = True                         # Approve once and Deny on Needs you's rows that may be decided in one tap
+    text: Literal[15, 16, 17] = 16               # the chat's text size on a phone, in px
+
+
 class UiCfg(_Strict):
     theme: Literal["system", "light", "dark"] = "system"
     density: Literal["comfortable", "compact"] = "compact"
@@ -162,6 +176,7 @@ class UiCfg(_Strict):
     nav: NavCfg = NavCfg()
     chat: ChatUiCfg = ChatUiCfg()
     overview: OverviewCfg = OverviewCfg()
+    phone: PhoneUiCfg = PhoneUiCfg()
 
 
 class ServiceOverride(_Strict):

@@ -741,6 +741,19 @@ class OverviewSettings(_Model):
     services_range: Literal["1h", "6h", "24h", "7d"] = "24h"
 
 
+class PhoneUiSettings(_Model):
+    """`[ui.phone]` (phone-access 3.1): Chat on a phone, chosen on the /lab page."""
+    width: Literal[600, 700, 760] = Field(760, description="Chat takes its phone layout below this width, in px")
+    home: Literal["chat", "list"] = Field("chat", description="Chat opens on the last chat, or on the chat list")
+    swipe: bool = Field(True, description="A swipe from the left edge opens the chat list")
+    menus: Literal["sheet", "dropdown"] = Field("sheet", description="Chat's menus as sheets from the bottom, or dropdowns")
+    buttons: Literal[44, 48, 56] = Field(48, description="The height of a docked card's buttons, in px")
+    dock: Literal["row", "stacked"] = Field("row", description="A docked card's buttons side by side, or one per line")
+    needs_you: Literal["sidebar", "header", "both"] = Field("both", description="Needs you as a row in the chat list, a bell in the header, or both")
+    one_tap: bool = Field(True, description="Approve once and Deny on Needs you's rows that may be decided in one tap")
+    text: Literal[15, 16, 17] = Field(16, description="The chat's text size on a phone, in px")
+
+
 class UiSettings(_Model):
     theme: Literal["system", "light", "dark"]
     density: Literal["comfortable", "compact"]
@@ -748,6 +761,7 @@ class UiSettings(_Model):
     nav: NavSettings = NavSettings()
     chat: ChatUiSettings = ChatUiSettings()
     overview: OverviewSettings = OverviewSettings()
+    phone: PhoneUiSettings = PhoneUiSettings()
 
 
 class LearningSettings(_Model):

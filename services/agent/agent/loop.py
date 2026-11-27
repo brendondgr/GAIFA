@@ -112,6 +112,8 @@ class Agent(Compaction, Queueing, Prompting):
         self.local = Local(self)
         self.on_turn_end: list[Callable[[str], Awaitable[None]]] = []
         self.on_cancel: list[Callable[[str], Awaitable[None]]] = []   # after the user stops a chat (agent-workflows 1.2)
+        self.emitted: list[Callable[[str, dict[str, Any]], None]] = []   # after each stored event (phone-access 3.2: pending)
+        self.pending_watch: Any = None              # pending.PendingWatch, set by server.py (phone-access 3.2)
         self.workflows: Any = None                # workflows/runner.Workflows, made in the app's lifespan
         self._deciding: set[str] = set()
         self._recalls: dict[str, set[asyncio.Task[Any]]] = {}   # chat-responsive 1.1: recall runs after the user event
@@ -128,6 +130,8 @@ class Agent(Compaction, Queueing, Prompting):
     def emit(self, tid: str, type_: str, payload: dict[str, Any], tokens: int = 0) -> dict[str, Any]:
         ev = self.store.append(tid, type_, payload, tokens)
         self.live.publish(tid, ev)
+        for f in self.emitted:
+            f(tid, ev)
         return ev
 
     def transient(self, tid: str, type_: str, payload: dict[str, Any]) -> None:

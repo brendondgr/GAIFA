@@ -108,12 +108,12 @@ export function spawnBits(thread) {
   return { parent: sp.parent, rights: sp.write ? 'writer' : 'reads only', by: sp.by === 'mcp' ? 'from another agent' : null };
 }
 
-export function ThreadHeader({ thread, onRename, meter, meterOpen, setMeterOpen, onCompact, compacts, running, state, onBranch, onMenu, narrow, learn, onLearn, grip = null, tools = null, parent = null }) {   // grip, tools: the split view's (chat-split plan 2.2)
+export function ThreadHeader({ thread, onRename, meter, meterOpen, setMeterOpen, onCompact, compacts, running, state, onBranch, onMenu, narrow, learn, onLearn, grip = null, tools = null, parent = null, bell = null, menuIcon = 'menu' }) {   // bell, menuIcon: phone-access 3.1–3.2   // grip, tools: the split view's (chat-split plan 2.2)
   const st = running ? ['running', T.acc] : state === 'waiting' ? ['waiting for you', T.pu] : null;
   const sp = spawnBits(thread), chip = (text, title) => h('span', { title, style: { fontSize: 10.5, color: T.mut, border: '1px solid ' + T.bd, borderRadius: 4, padding: '0 5px', lineHeight: '16px', whiteSpace: 'nowrap', flex: 'none' } }, text);
   return h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, height: 44, padding: '0 12px', borderBottom: '1px solid ' + T.bd, background: T.bg, flex: 'none', minWidth: 0 } },
     grip,
-    onMenu ? h(Btn, { kind: 'ghost', sm: true, icon: 'menu', title: 'Chats', onClick: onMenu }) : null,
+    onMenu ? h(Btn, { kind: 'ghost', sm: true, icon: menuIcon, title: menuIcon === 'chevL' ? 'Back to the chats' : 'Chats', 'aria-label': menuIcon === 'chevL' ? 'Back to the chats' : 'Chats', onClick: onMenu }) : null,
     sp?.parent ? h('a', { href: '#/chat/' + encodeURIComponent(sp.parent), title: `Back to the chat that started it${parent?.title ? `: ${parent.title}` : ''}`,
       style: { display: 'inline-flex', alignItems: 'center', gap: 4, color: T.mut, fontSize: 12, textDecoration: 'none', minWidth: 0, maxWidth: narrow ? 90 : 200, flex: '0 1 auto' } },
       h('span', { 'aria-hidden': true }, '↖'), h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, parent?.title || 'its chat'),
@@ -131,5 +131,6 @@ export function ThreadHeader({ thread, onRename, meter, meterOpen, setMeterOpen,
       title: learn ? 'Learning from this chat: your choices here become preferences. Click to stop.' : 'Not learning from this chat. Click to learn from it again.',
       label: narrow ? undefined : learn ? 'Learning' : 'Not learning', onClick: () => onLearn(!learn), style: learn ? undefined : { opacity: 0.6 } }) : null,
     thread && onBranch ? h(Btn, { kind: 'ghost', sm: true, icon: 'branch', title: 'Branch: copy this chat into a new one', label: narrow ? undefined : 'Branch', onClick: onBranch }) : null,
+    bell,
     tools);
 }

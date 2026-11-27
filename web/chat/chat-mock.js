@@ -8,6 +8,7 @@ import { webTurn } from './chat-mock-web.js';
 import { createProjectMocks } from './chat-mock-projects.js';
 import { createTaskMocks } from './chat-mock-tasks.js';
 import { createAgentMocks } from './chat-mock-agents.js';
+import { createPendingMocks } from './chat-mock-pending.js';
 import { seedHistory } from './chat-mock-history.js';
 
 const CANCEL = Symbol('cancelled');
@@ -75,6 +76,7 @@ export function createMockClient(api, { speed = 1, history = true } = {}) {
   const proj = createProjectMocks({ threads, newThread, emit: (...a) => emit(...a), net: () => net(), err, now, rid, pub });   // plan projects 1.3
   const tsk = createTaskMocks({ threads, newThread, emit: (...a) => emit(...a), net: () => net(), err, now, rid, projects: () => proj.list() });   // scheduled-tasks 4.1
   const wf = createAgentMocks({ threads, newThread, emit: (...a) => emit(...a), net: () => net(), err, now, rid });   // agent-workflows 3.1
+  const pend = createPendingMocks({ threads, newThread, emit: (...a) => emit(...a), now, rid, questions: QUESTIONS });   // phone-access 3.2
   function emit(t, type, payload) {
     const ev = { thread_id: t.thread.id, seq: t.events.length + 1, ts: now(), type, payload };
     t.events.push(ev); t.thread.updated = ev.ts;
@@ -374,6 +376,7 @@ export function createMockClient(api, { speed = 1, history = true } = {}) {
       emit(old, 'user', { text: 'Read this in Brendon’s voice: “GAIFA runs every model on this machine.”' });
       emit(old, 'assistant', { text: 'Done: the clip is below.', step: rid('s_'), model: 'skynet' });
       old.thread.updated = now() - 86400 * 2; old.thread.archived = true;
+      pend.seed();                              // phone-access 3.2: three chats that wait on you
       if (history) seedHistory({ newThread, emit, now });   // plan chat-history 1.2: every date heading, 20 then Show all
     })();
     return seeded;
@@ -567,6 +570,7 @@ export function createMockClient(api, { speed = 1, history = true } = {}) {
     tree: tid => seed().then(() => wf.tree(tid)), requests: (tid, o) => seed().then(() => wf.requests(tid, o)),   // agent-workflows 3.1
     decideRequest: (tid, rqid, body) => wf.decideRequest(tid, rqid, body), watchWorkflows: on => wf.watchWorkflows(on),
     seenChild: tid => wf.seenChild(tid),
+    pending: () => seed().then(() => net()).then(() => pend.pending()), watchPending: on => pend.watchPending(on),   // phone-access 3.2
     async deleteSkill(name) { await net(); settings.skills = settings.skills.filter(x => x.id !== 'user/' + name); return { deleted: name }; },
   };
 }

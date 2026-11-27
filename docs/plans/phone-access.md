@@ -129,7 +129,7 @@ Touches:
 
 lan-access 2.3 found the pages usable but zoomed out at 390 px, and left "a phone layout is a plan of its own". This is that plan, kept to the Chat page and a new **Needs you** list. The Overview, Settings, mod pages and the Calendar stay as they are unless something blocks use.
 
-- [ ] **3.1 Chat at phone width: `web/chat/`, `web/Hub.dc.html`, `web/PATCHES.md`.**
+- [x] **3.1 Chat at phone width: `web/chat/`, `web/Hub.dc.html`, `web/PATCHES.md`.**
   - Under 700 px:
     - the sidebar becomes a drawer (the menu button, swipe from the edge);
     - one pane only (split and drag-to-split are hidden; an open split shows its focused pane);
@@ -138,16 +138,18 @@ lan-access 2.3 found the pages usable but zoomed out at 390 px, and left "a phon
     - the model menu and mode picker become sheets from the bottom.
   - No change above 700 px.
   *Done when:* `utils/tests/web/chat-narrow.test.mjs` (the layout decisions as functions); screenshots at 390 × 844 in a browser check of a scratch hub with demo mods (chat, drawer open, a card docked, keyboard open), described in `web/PATCHES.md` (not committed if they show this machine's name).
-- [ ] **3.2 Everything waiting on you, across chats: the agent's `GET /v1/pending`, `#/chat/pending`.**
+- [x] **3.2 Everything waiting on you, across chats: the agent's `GET /v1/pending`, `#/chat/pending`.**
   - **Agent:** `GET /v1/pending` in `services/agent/agent/server.py` (or a new `api_pending.py` if `server.py` would pass 800 lines) lists every unresolved approval, question and forwarded sub-agent card in chats that aren't quiet (`desktop.quiet`). Each entry is `{thread, title, kind, id, summary (the desktop reason), risk, created, scheduled}`. A `pending` event on the shared stream fires when the list changes.
   - **Page:** `#/chat/pending` (`web/chat/chat-pending.js`) shows the list. Each row opens its chat at the card; Approve once and Deny sit on rows that may be decided in one tap (the risk line in §2). The sidebar has a **Needs you** row with a count, and the manifest's `shortcuts` include it.
   *Done when:* `services/agent/tests/test_pending.py` covers approvals, questions, forwarded cards, quiet chats left out, a decided card leaving the list, and the event. `utils/tests/web/chat-pending.test.mjs` covers rendering and the one-tap rule. The contract test gains the route.
+
+*As built (2026-11-26):* **The lab** (the user's ask when starting this phase: "a /lab page so I can check out the layout … see and choose things"): the layout's open questions became choices in `[ui.phone]` (`utils/config.py` `PhoneUiCfg`, `PhoneUiSettings`, saved in part like `[ui.chat]`): the width it switches at (600, 700, **760**: Chat already turned narrow at 760, so the plan's 700 became a choice), where Chat opens (**the last chat** or the list as home), the edge swipe (**on**; Android's back gesture starts at the edge too), menus as **sheets** or dropdowns, button height (44, **48**, 56), a card's buttons in a **row** or stacked, Needs you as a row, a bell or **both**, one-tap buttons (**on**), text size (15, **16**, 17). `/lab` (`web/lab.html`, `lab.js`) shows each with what it means and three phone frames of the scripted demo (`/?mock&lab=…`) that follow every choice at once (`gaifa:lab` messages, `web/phone-prefs.js`); Save writes `config.toml`. The chat page's width now starts from the window's (it started at 1000 px, so a phone drew the desktop layout first and, with the list as home, jumped into the last chat). The keyboard: `interactive-widget=resizes-content` in the viewport (Chrome on Android resizes the page, and `100dvh` follows) instead of a `visualViewport` handler. Sheets: the shared `Popover` (`chat-ui.js`) becomes a sheet while the page is in its phone layout, so every Chat menu does, not only the model and mode menus. **The agent:** `agent/pending.py` (server.py is near 800 lines); the rows' "quiet" rule is its own (`nobody_waits`: `dry_run`, `harness`) because desktop-notifications' `desktop.quiet` isn't committed yet, and sub-agents are left out until forwarded, then listed under their parent with `decide_in` the sub-agent's chat. The `pending` event rides the client's one watch connection (`watch=…,pending`). The contract test covers the hub's routes only; `/v1/pending` is the agent's, covered by `test_pending.py` and the client by `chat-pending.test.mjs`. Checked in the browser: the lab's frames at 390 px (the docked card, the list, Needs you), each choice changing them live (stacked 56 px buttons, the list as home with ←, the bell without the row, the mode picker as a sheet), Approve once in a frame's Needs you (3 → 2), Save on a scratch hub writing only `dock = "stacked"` and `text = 17` under `[ui.phone]`, the real (not demo) Chat at 375 px taking them, and the edge swipe opening and closing the list. Screenshots weren't committed (they'd show this machine's chats on a live hub; the lab draws the same at any time).
 
 **Wire — Phase 3:** Chat's narrow layout and the Needs you list are live.
 
 **Checks & deliverables — Phase 3**
 - [ ] On the phone, over the tailnet: start a chat, read a long answer, open an image, decide a card from the dock and from Needs you, all one-handed and without zooming.
-- [ ] Delivered: the narrow Chat layout, `/v1/pending`, the Needs you page and row.
+- [x] Delivered: the narrow Chat layout, `/v1/pending`, the Needs you page and row (and the lab at `/lab`).
 
 ## Phase 4 — Notifications on the phone (L)
 

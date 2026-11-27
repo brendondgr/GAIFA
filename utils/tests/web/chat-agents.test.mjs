@@ -30,7 +30,7 @@ test('the live client: tree, requests, deciding one, the workflow watch (3.1)', 
   const opened = [];
   class ES { constructor(u) { opened.push(u); this.close = () => {}; } }
   const w = capi.createLiveClient({ base: '', fetch: async () => new Response('{}'), EventSource: ES }).watchWorkflows(() => {});
-  assert.match(opened[0], /\/v1\/streams\?threads=&watch=projects,tasks,workflows$/);
+  assert.match(opened[0], /\/v1\/streams\?threads=&watch=projects,tasks,workflows,pending$/);
   w.close();
 });
 

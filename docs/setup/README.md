@@ -53,7 +53,7 @@ With [Tailscale](https://tailscale.com/download) on this computer and on your ph
 4. `bin/gaifa lan tailscale on` (or Settings → General → Network → **Your phone, from anywhere**) lets your tailnet in, opens GAIFA to your network if it wasn't, gets the certificate and lists each check with its fix: the firewall for `tailscale0`, `sudo loginctl enable-linger $USER` so GAIFA starts after a reboot without you logging in, and turning off sleeping when idle.
 5. On the phone, open the `https://<machine>.<tailnet>.ts.net:7443` address it prints and sign in.
 
-`bin/gaifa lan tailscale status` shows the checks again; `gaifa lan tailscale off` stops letting the tailnet in (your home network stays as it is).
+`bin/gaifa lan tailscale status` shows the checks again; `gaifa lan tailscale off` stops letting the tailnet in (your home network stays as it is). How Chat looks on the phone (where it opens, the buttons' size, Needs you, …) is chosen at `/lab` on this machine.
 
 ## How these docs work
 

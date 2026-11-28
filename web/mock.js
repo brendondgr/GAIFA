@@ -298,6 +298,8 @@ export function createMockApi() {
     workflows: { enabled: true, parallel_local: 1, parallel_remote: 3, max_children: 8, max_depth: 1, child_max_steps: 25, workflow_tokens: 400000,   // agent-workflows 3.6
       queue_wait_s: 1800, min_window: 16384 },
     outputs: { hidden_keep_days: 0 },
+    desktop: { enabled: true, chats: true, failed: true, finished: 'long', finished_after_s: 30, mod_alerts: true, startup: true, seconds: 10,
+      sound: 'message-new-instant', when_watching: false },   // plan desktop-notifications
   };
   const defaults = clone(settings);
   const uiStore = {};
@@ -774,6 +776,12 @@ export function createMockApi() {
     async setLanPassword(pw) { await net(); if (!pw || pw.length < 12) throw err(422, 'invalid', 'At least 12 characters'); lanState.has_password = true; lanState.devices = []; return { ok: true, has_password: true }; },
     async signOutLanDevice(id) { await net(); lanState.devices = id === 'all' ? [] : lanState.devices.filter(d => d.id !== id); return { ok: true }; },
     async restartHub() { await net(); return { restarting: true }; },
+    // plan desktop-notifications: the mock has no desktop to notify
+    async getDesktop() { await net(); return { backend: 'freedesktop', available: true, server: 'Plasma 6.8.3', problem: null, off: settings.desktop?.enabled === false ? 'turned off in Settings' : null,
+      sound_player: 'pw-play', actions: true, sent: 0, last: null, startup: null }; },
+    async testDesktop() { await net(); return { sent: false, why: 'the mock has no desktop' }; },
+    async showDesktopStartup() { await net(); return { sent: false, why: 'the mock has no desktop' }; },
+    async desktopPresence() { return { counted: false }; },
     // capability-enablement 3.1–3.4: setup in the mock: a plan from the service, a job that makes it set up in ~1.5 s
     async getSetupPlan(ids) { await net(); const list = (Array.isArray(ids) ? ids : String(ids).split(',')).map(getSvc);
       return { stage: 'plan', setups: list.map(s => s.id), mods: list.map(s => s.id), disk_gb: list.reduce((a, s) => a + (s.setup_gb ?? 0.1), 0), images: {},

@@ -57,3 +57,16 @@ async def test_refusals(rig, serve):
         for bad in ([{"label": "x", "op": "GET /v1/x"}], [{"label": "x", "op": "POST /v1/x"}] * 5, [{"label": "", "op": "POST /v1/x"}]):
             assert (await c.post("/api/notify", json={"service": "fake-ok", "title": "x", "actions": bad})).status_code == 422
         assert (await c.post("/api/notify", json={"service": "fake-ok", "title": "x", "route": "http://evil"})).status_code == 422
+
+
+async def test_toast_reaches_the_desktop(rig, serve):
+    """desktop-notifications 1.2: a mod's toast is a desktop notification too; a badge alone isn't."""
+    from utils.tests.desktop.test_routes import _fake
+
+    served = await _hub(rig, serve)
+    be = _fake(served.hub)
+    async with httpx.AsyncClient(base_url=served.url) as c:
+        await c.post("/api/notify", json={"service": "fake-ok", "title": "Lunch with Sam", "body": "in 10 min", "key": "f_1"})
+        await c.post("/api/notify", json={"service": "fake-ok", "unread": 2})
+    assert [n.title for n in be.notes] == ["Lunch with Sam"] and "in 10 min" in be.notes[0].body
+    await served.hub.desktop.close()

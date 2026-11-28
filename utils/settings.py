@@ -59,6 +59,7 @@ def _shape(cfg: config_mod.Config, svcs: list[Any], eff: Any) -> dict[str, Any]:
         "workflows": cfg.agent.workflows.model_dump(),   # [agent.workflows]: sub-agents (plan agent-workflows 3.6)
         "outputs": cfg.outputs.model_dump(),        # [outputs]: saved web pages' clean-up (plan 30.9)
         "repos": cfg.repos.model_dump(),            # [repos]: the mods that are their own repositories (plan mod-repos 3.5)
+        "desktop": cfg.desktop.model_dump(),        # [desktop]: notifications on this computer (plan desktop-notifications 4.1)
     }
 
 
@@ -203,6 +204,7 @@ async def _save(hub: Hub, patch: dict[str, Any], base: dict[str, Any] | None) ->
         "workflows": d.agent.workflows.model_dump(),
         "outputs": d.outputs.model_dump(),
         "repos": d.repos.model_dump(),
+        "desktop": d.desktop.model_dump(),
     }
     changes: dict[str, Any] = {}
     for section, keys in defaults.items():

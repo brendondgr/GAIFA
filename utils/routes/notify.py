@@ -55,6 +55,10 @@ async def notify(request: Request, body: NotifyIn) -> dict[str, Any]:
                          "actions": [a.model_dump() for a in body.actions]})
         text = body.title if not body.body else f"{body.title}: {body.body}"
         await hub.activity.add(text[:300], body.service, body.level, body.route)
+        if hub.desktop is not None:          # on the desktop too (plan desktop-notifications 1.2; [desktop] mod_alerts)
+            svc = next((s for s in mgr.list() if s.id == body.service), None)
+            await hub.desktop.alert({"id": nid, "service": body.service, "title": body.title, "body": body.body, "level": body.level,
+                                     "route": body.route, "key": body.key}, svc.mod.name if svc is not None else None)
     if body.unread is not None:
         mgr.badges[body.service] = body.unread
         hub.bus.publish({"type": "badge", "service": body.service, "unread": body.unread})

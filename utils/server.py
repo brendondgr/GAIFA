@@ -99,6 +99,8 @@ class Hub:
     prefs: Any = None       # prefs.Prefs (plan 21.2)
     repos: Any = None       # repos_watch.RepoWatcher (plan mod-repos 3.3)
     setup: Any = None       # setup_jobs.SetupJobs (capability-enablement 3.1)
+    desktop: Any = None     # desktop.notifier.Notifier (plan desktop-notifications)
+    desktop_startup: Any = None   # desktop.startup.Startup: the day's list once per boot
     ui_store: Any = None    # ui_store.UiStore, made on first use (settings-that-stick 4.1)
     services: ServiceManager | None = None
     timing: Any = None  # services.Timing; tests shorten it
@@ -150,7 +152,7 @@ def default_backend(options: Options, config: Config | None = None, paths: Paths
 def create_app(paths: Paths, config: Config, backend: Any = None, options: Options | None = None) -> FastAPI:
     from utils import proxy
     from utils.lan import Lan
-    from utils.routes import events, gpu, lan, llm, mcp, memory, mentions, metrics, models, notify, outputs, overview, prefs, repos, services, sessions, settings, setup, skills, system, tools, ui_store, web, webpages, widgets
+    from utils.routes import desktop, events, gpu, lan, llm, mcp, memory, mentions, metrics, models, notify, outputs, overview, prefs, repos, services, sessions, settings, setup, skills, system, tools, ui_store, web, webpages, widgets
 
     options = options or Options()
     hub = Hub(paths=paths, config=config, backend=backend or default_backend(options, config, paths), options=options, version=hub_version())
@@ -297,6 +299,16 @@ def create_app(paths: Paths, config: Config, backend: Any = None, options: Optio
 
             hub.setup = SetupJobs(hub, run=hub.options.setup_runner)
             stack.push_async_callback(hub.setup.close)
+            # 13. notifications on this computer (plan desktop-notifications): chats that need you, mods' alerts,
+            # and the day's calendar list once per boot (it waits for the desktop and the calendar in a task).
+            from utils.desktop.notifier import Notifier
+            from utils.desktop.startup import Startup
+
+            hub.desktop = Notifier(hub)
+            stack.push_async_callback(hub.desktop.close)
+            hub.desktop_startup = Startup(hub, hub.desktop)
+            hub.desktop_startup.start()
+            stack.push_async_callback(hub.desktop_startup.close)
             log.info("GAIFA %s ready on port %s (root %s)", hub.version, hub.port, paths.root)
             yield
 
@@ -341,8 +353,9 @@ def create_app(paths: Paths, config: Config, backend: Any = None, options: Optio
     app.include_router(notify.router)  # /api/notify (calendar 2.1)
     app.include_router(lan.router)  # /signin, /api/lan (lan-access 1.3)
     app.include_router(setup.router)  # /api/setup (capability-enablement 3.1)
+    app.include_router(desktop.router)  # /api/desktop (desktop-notifications 1.2)
     for area in ("services", "logs", "operations", "proxy", "events", "models", "outputs", "memory", "metrics", "widgets",
-                 "overview", "settings", "tools", "sessions", "prefs", "webpages", "gpu", "mentions", "repos", "llm", "ui_store", "notify", "lan", "setup"):
+                 "overview", "settings", "tools", "sessions", "prefs", "webpages", "gpu", "mentions", "repos", "llm", "ui_store", "notify", "lan", "setup", "desktop"):
         hub.mark_live(area)
 
     app.include_router(web.router)

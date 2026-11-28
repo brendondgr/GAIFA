@@ -105,6 +105,15 @@ class HubAPI:
     async def call_result(self, call_id: str, offset: int, limit: int) -> dict[str, Any]:
         return await self._json("GET", f"/api/tools/calls/{call_id}/result", params={"offset": offset, "limit": limit})
 
+    async def desktop(self, event: dict[str, Any]) -> dict[str, Any] | None:
+        """A chat needs you, failed or finished: the hub may show it on the desktop (plan desktop-notifications 2.1).
+        One short try: a hub that is down or older (404) just doesn't notify."""
+        try:
+            r = await self.client.post("/api/desktop/chat", json=event, timeout=5)
+        except httpx.HTTPError:
+            return None
+        return r.json() if r.status_code == 200 else None
+
     async def approval(self, aid: str) -> dict[str, Any]:
         return await self._json("GET", f"/api/approvals/{aid}")
 

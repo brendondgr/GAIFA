@@ -856,6 +856,20 @@ class ReposSettings(_Model):
     check_on_start: bool = Field(description="Read their state (local git) when the hub starts")
 
 
+class DesktopSettings(_Model):
+    """`[desktop]` (plan desktop-notifications): notifications on this computer."""
+    enabled: bool = Field(description="Off: GAIFA never notifies the desktop")
+    chats: bool = Field(description="A chat needs you: an approval card, a question, a sub-agent's card")
+    failed: bool = Field(description="A chat's turn ended in an error")
+    finished: Literal["long", "all", "off"] = Field(description="A chat finished: long (turns of finished_after_s or more, and scheduled runs), all or off")
+    finished_after_s: int = Field(ge=0, le=3600)
+    mod_alerts: bool = Field(description="Mods' alerts (calendar reminders) on the desktop too")
+    startup: bool = Field(description="Once per boot: today's events, to-dos and reminders, until closed")
+    seconds: int = Field(ge=1, le=120, description="How long a notification stays")
+    sound: Literal["message-new-instant", "message", "bell", "complete", "dialog-information", "off"]
+    when_watching: bool = Field(description="Also for a chat open in a focused GAIFA page on this machine")
+
+
 class OutputsSettings(_Model):
     """`[outputs]` (plan 30.9)."""
     hidden_keep_days: float = Field(ge=0, le=3650, description="Hidden outputs (the web mod's saved pages) older than this "
@@ -903,6 +917,7 @@ class Settings(_Model):
     workflows: WorkflowsSettings
     outputs: OutputsSettings
     repos: ReposSettings
+    desktop: DesktopSettings
 
 
 class SettingsPatch(_Model):
@@ -923,6 +938,7 @@ class SettingsPatch(_Model):
     workflows: dict[str, Any] | None = None
     outputs: dict[str, Any] | None = None
     repos: dict[str, Any] | None = None
+    desktop: dict[str, Any] | None = None
     base: dict[str, dict[str, Any]] | None = Field(None, description="What each changed key held when the writer loaded it (section → key → value): "
                                                      "lists and tables merge with what is saved now; a value changed on both sides is a 409 settings_conflict")
 

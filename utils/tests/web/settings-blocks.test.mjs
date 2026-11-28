@@ -93,7 +93,8 @@ test('the hub blocks render with fixed data', () => {
 });
 
 test('every block the schema names exists', async () => {
-  const names = { ...B.HUB_BLOCKS, ...A.AGENT_BLOCKS, ...RB.REPO_BLOCKS, ...LB.LLM_BLOCKS, ...NB.LAN_BLOCKS, ...(await load('settings/blocks-setup.js')).SETUP_BLOCKS };
+  const names = { ...B.HUB_BLOCKS, ...A.AGENT_BLOCKS, ...RB.REPO_BLOCKS, ...LB.LLM_BLOCKS, ...NB.LAN_BLOCKS, ...(await load('settings/blocks-setup.js')).SETUP_BLOCKS,
+    ...(await load('settings/blocks-desktop.js')).DESKTOP_BLOCKS };
   for (const r of S.rowsOf(S.sections({ services })).filter(r => r.control === 'block')) assert.ok(names[r.block], r.block);
 });
 

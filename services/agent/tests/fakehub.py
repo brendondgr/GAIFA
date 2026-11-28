@@ -94,6 +94,8 @@ class FakeHub:
         self.cancelled: list[str] = []
         self.decisions: list[dict[str, Any]] = []     # every POST /api/approvals/{id} body
         self.ended_grants: list[str] = []             # DELETE /api/grants?thread= (plan 25.2)
+        self.desktop: list[dict[str, Any]] = []       # POST /api/desktop/chat (desktop-notifications 2.1)
+        self.desktop_status = 200
         self.views: list[str] = []
         self.prefs: list[dict[str, Any]] = []         # /api/prefs (plan 21.4)
         self.feedback: list[dict[str, Any]] = []      # /api/outputs/{id}/feedback                    # the `view` each GET /api/tools asked for
@@ -381,6 +383,11 @@ class FakeHub:
         @app.get("/api/approvals/{aid}")
         def approval(aid: str) -> dict:
             return self.approvals[aid]
+
+        @app.post("/api/desktop/chat")
+        async def desktop_chat(request: Request):
+            self.desktop.append(await request.json())
+            return JSONResponse({"sent": True, "why": None}, status_code=self.desktop_status)
 
         @app.post("/api/approvals/{aid}")
         async def decide(aid: str, request: Request, wait: float = 0) -> Any:

@@ -409,6 +409,7 @@ Areas: `system`, `services`, `logs`, `operations`, `proxy` (`callService`), `mem
 | `getUiStore(scope)` | `GET /api/ui/store/{scope}` | `{ values: Record<string, unknown> }`: what the pages remember for a mod (its id) or for the hub (`"hub"`) (settings-that-stick 4.1) |
 | `saveUiStore(scope, {set, del})` | `PATCH /api/ui/store/{scope}` | `{ values }` after setting and deleting those keys only (each value ≤ 16 KB: `413 payload_too_large`) |
 | `getLan()` | `GET /api/lan/status` | `LanStatus`: on this machine whether GAIFA is open to the network, the addresses to open and the devices signed in; on a device on the network `{remote: true, me, on}` (plan lan-access) |
+| `getDesktop()`, `testDesktop()`, `showDesktopStartup()`, `desktopPresence(p)` | `GET /api/desktop/status`, `POST /api/desktop/test`, `POST /api/desktop/startup`, `PUT /api/desktop/presence` | notifications on this computer (plan desktop-notifications; area `desktop`): `{backend, available, server, problem, off, sound_player, actions, sent, last, startup}`; a test or today's list → `{sent, why}`; the shell's `web/desktop-presence.js` sends `{client, visible, focused, threads}` so the chat you're looking at doesn't notify. Settings → General → Notifications |
 | `saveLan(patch)` | `PUT /api/lan/settings` | `LanStatus` with `restart_required` (turning it on or off applies at the next start); `409 no_password` before a password is set; refused from the network (`403 this_machine_only`) |
 | `getLanTailscale()`, `checkLanTailscale()` | `GET /api/lan/tailscale`, `POST /api/lan/tailscale/check` | `LanReach`: your phone from anywhere (plan phone-access 1.4): the tailnet, its certificate, and each check that keeps GAIFA reachable with its fix; the check reads the tailnet again and gets the certificate now; this machine only |
 | `lanPairCode()` | `POST /api/lan/pair-code` | `{code, url, expires, urls}`: a one-time link (`<https address>/pair#<code>`) that signs a phone in without the password, 5 minutes, once; `409 lan_off` while closed to the network; this machine only (plan phone-access 2.4) |
@@ -709,6 +710,9 @@ interface Settings {
                child_max_steps: number; workflow_tokens: number; queue_wait_s: number; min_window: number };   // Settings → Agent → Sub-agents
   outputs: { hidden_keep_days: number };   // [outputs] (plan 30.9): saved web pages go to the trash after this many days; 0 keeps them
   repos: { fetch_every_h: number; notify: "warnings" | "all" | "off"; check_on_start: boolean };   // [repos] (plan mod-repos 3.5): how often to ask GitHub (0 = never), which problems are alerts
+  desktop: { enabled: boolean; chats: boolean; failed: boolean; finished: "long" | "all" | "off"; finished_after_s: number;   // [desktop] (plan desktop-notifications): notifications on this computer
+             mod_alerts: boolean; startup: boolean; seconds: number;
+             sound: "message-new-instant" | "message" | "bell" | "complete" | "dialog-information" | "off"; when_watching: boolean };
 }
 
 type HubEvent =

@@ -64,6 +64,19 @@ fetch_every_h = 24          # relay, lcpp, tts and gen3d are their own repositor
 notify = "warnings"         # warnings: changed files, unpushed commits and the like as alerts; all: updates too; off
 check_on_start = true
 
+# Notifications on this computer (plan desktop-notifications; Settings → General → Notifications).
+[desktop]
+enabled = true              # off: GAIFA never notifies the desktop (test instances never do)
+chats = true                # a chat needs you: an approval card, a question, a sub-agent's card
+failed = true               # a chat stopped with an error
+finished = "long"           # long: turns of finished_after_s or more, and scheduled runs; all; off
+finished_after_s = 30
+mod_alerts = true           # mods' alerts (calendar reminders) on the desktop too
+startup = true              # when the computer starts: today's events, to-dos and reminders, until you close it
+seconds = 10                # how long a notification stays
+sound = "message-new-instant"   # message, bell, complete, dialog-information, or off
+when_watching = false       # true: also for a chat you have open in a focused GAIFA window
+
 # Voice mode in Chat (plan voice-speech-model; Settings → Speech → Voice mode).
 # [voice_mode]
 # engine = "chat"           # chat: the chat's model, heard by the stt mod and read by the tts mod

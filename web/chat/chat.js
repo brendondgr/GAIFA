@@ -25,6 +25,7 @@ import './chat-show.js';
 import './chat-save.js';
 import { ACTIVITY_CSS } from './chat-activity.js';
 import { createChatClient } from './chat-api.js';
+import { presence } from '../desktop-presence.js';
 import { ThreadList, Item, LIST_CSS } from './chat-list.js';
 import { DateSections } from './chat-dates.js';
 import { AllChats } from './chat-all.js';
@@ -131,6 +132,8 @@ export function ChatPage({ api, route, toast = () => {}, confirm, openOutput, op
   const [layout, setLayout] = useState(() => withRoute(loadLayout() || single(tid), tid));
   const lref = useRef(layout); lref.current = layout;
   useEffect(() => { saveLayout(layout); }, [layout]);
+  useEffect(() => { presence.setChats(panes(layout.root).map(p => p.tid)); }, [layout]);   // desktop-notifications 2.2
+  useEffect(() => () => { presence.setChats([]); }, []);
   const mounted = useRef(false), wasSub = useRef(!!sub);
   useEffect(() => {      // a link, the list or Back: that chat in view (#/chat: the active pane becomes a new chat)
     const back = wasSub.current; wasSub.current = !!sub;

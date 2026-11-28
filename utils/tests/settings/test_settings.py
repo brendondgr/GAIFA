@@ -53,6 +53,8 @@ async def test_get_and_save_whole_form_writes_nothing(rig, serve):
                           "child_max_steps": 25, "workflow_tokens": 400000, "queue_wait_s": 1800, "min_window": 16384},
             "outputs": {"hidden_keep_days": 0.0},
             "repos": {"fetch_every_h": 24.0, "notify": "warnings", "check_on_start": True},
+            "desktop": {"enabled": True, "chats": True, "failed": True, "finished": "long", "finished_after_s": 30, "mod_alerts": True,
+                        "startup": True, "seconds": 10, "sound": "message-new-instant", "when_watching": False},
         }
         before = _file(served)
         s["hub"]["port"] = served.hub.config.hub.port

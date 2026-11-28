@@ -74,6 +74,7 @@ def _isolated(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(tailscale_mod, "status", lambda run=None: tailscale_mod.Tailnet(problem="not read in tests"))
     monkeypatch.setenv("GAIFA_ROOT", str(scratch))
     monkeypatch.setenv("GAIFA_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("GAIFA_DESKTOP", "off")      # a test hub never shows a notification on this desktop (desktop-notifications)
     from utils.tools import judge as judge_mod      # the judge and screening never reach the real relay
 
     real = judge_mod.config_from

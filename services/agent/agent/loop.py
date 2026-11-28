@@ -111,6 +111,7 @@ class Agent(Compaction, Queueing, Prompting):
         self.tasks: dict[str, asyncio.Task[Any]] = {}
         self.local = Local(self)
         self.on_turn_end: list[Callable[[str], Awaitable[None]]] = []
+        self.desktop_notes: Any = None              # desktop.DesktopNotes (plan desktop-notifications 2.1), set by server.py
         self.on_cancel: list[Callable[[str], Awaitable[None]]] = []   # after the user stops a chat (agent-workflows 1.2)
         self.emitted: list[Callable[[str, dict[str, Any]], None]] = []   # after each stored event (phone-access 3.2: pending)
         self.pending_watch: Any = None              # pending.PendingWatch, set by server.py (phone-access 3.2)

@@ -466,6 +466,21 @@ class ReposCfg(_Strict):
     check_on_start: bool = True                          # read their state (local git only) when the hub starts
 
 
+class DesktopCfg(_Strict):
+    """`[desktop]` (plan desktop-notifications): notifications on this computer, not only in GAIFA's page."""
+
+    enabled: bool = True                                   # all of them; off: GAIFA never notifies the desktop
+    chats: bool = True                                     # a chat needs you: an approval, a question, a sub-agent's card
+    failed: bool = True                                    # a chat's turn ended in an error
+    finished: Literal["long", "all", "off"] = "long"       # long: turns of finished_after_s or more (and scheduled runs)
+    finished_after_s: int = Field(30, ge=0, le=3600)
+    mod_alerts: bool = True                                # mods' alerts (calendar reminders) on the desktop too
+    startup: bool = True                                   # the day's calendar items when the computer starts, until closed
+    seconds: int = Field(10, ge=1, le=120)                 # how long a notification stays (the startup list stays until closed)
+    sound: Literal["message-new-instant", "message", "bell", "complete", "dialog-information", "off"] = "message-new-instant"
+    when_watching: bool = False                            # also for a chat open in a focused GAIFA page on this machine
+
+
 class Config(_Strict):
     hub: HubCfg = HubCfg()
     paths: PathsCfg = PathsCfg()
@@ -484,6 +499,7 @@ class Config(_Strict):
     gpu: GpuCfg = GpuCfg()
     containers: ContainersCfg = ContainersCfg()
     repos: ReposCfg = ReposCfg()
+    desktop: DesktopCfg = DesktopCfg()
 
     def service_override(self, service_id: str, defaults: dict[str, Any]) -> dict[str, Any]:
         """Merge `[services.<id>]` over a mod's manifest defaults.

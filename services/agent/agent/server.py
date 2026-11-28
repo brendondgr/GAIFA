@@ -264,6 +264,9 @@ def create_app(cfg: Config | None = None, db: Path | None = None, hub_url: str |
         async def turn_record(tid: str) -> None:
             await asyncio.to_thread(records.record, store, tid)
         agent.on_turn_end.append(turn_record)
+        from .desktop import DesktopNotes                     # plan desktop-notifications 2.1: the computer tells you
+        agent.desktop_notes = DesktopNotes(agent, hub)
+        agent.on_turn_end.append(agent.desktop_notes.turn_ended)
         from .learn import mine
         last_mine = [0.0]
 

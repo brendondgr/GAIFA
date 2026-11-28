@@ -36,6 +36,7 @@ export const METHOD_AREA = {
   getUiStore: 'ui_store', saveUiStore: 'ui_store',
   getLanTailscale: 'lan', checkLanTailscale: 'lan', lanPairCode: 'lan',   // plan phone-access 1.4, 2.4
   getLan: 'lan', saveLan: 'lan', setLanPassword: 'lan', signOutLanDevice: 'lan', signOutThisDevice: 'lan', restartHub: 'system',
+  getDesktop: 'desktop', testDesktop: 'desktop', showDesktopStartup: 'desktop', desktopPresence: 'desktop',   // plan desktop-notifications
   getSetupPlan: 'setup', startSetup: 'setup', getSetupJob: 'setup', cancelSetup: 'setup', testSetup: 'setup', getSetupPrompt: 'setup',   // capability-enablement 3.1–3.4
 };
 
@@ -212,6 +213,11 @@ export function createHttpApi(base = '', { fetch: fetchFn = globalThis.fetch?.bi
     signOutLanDevice: id => req('DELETE', `/api/lan/sessions/${enc(id)}`),
     signOutThisDevice: () => req('POST', '/api/lan/signout'),
     restartHub: () => req('POST', '/api/system/restart'),
+    // plan desktop-notifications: notifications on this computer (status, a test, the day's list now, what this page shows)
+    getDesktop: () => req('GET', '/api/desktop/status'),
+    testDesktop: () => req('POST', '/api/desktop/test'),
+    showDesktopStartup: () => req('POST', '/api/desktop/startup'),
+    desktopPresence: p => req('PUT', '/api/desktop/presence', { json: p }),
     // capability-enablement 3.1–3.2: setting mods up from the app (the same gaifa setup), and the coding-agent prompt
     getSetupPlan: ids => req('GET', `/api/setup/plan${qs({ ids })}`),
     startSetup: (ids, answers = {}) => req('POST', '/api/setup', { json: { ids, answers } }),

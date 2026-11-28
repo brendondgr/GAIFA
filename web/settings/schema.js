@@ -8,10 +8,11 @@ import { checkCommandRule, checkToolGlob } from '../chat/chat-rules.js';
 import { mergeValue, Conflict } from '../settings-merge.js';
 import { uiPrefs } from '../ui-prefs.js';
 import { repoSummary } from './repos-view.js';
+import { desktopSummary } from './blocks-desktop.js';
 import { enginesSummary, serversSummary } from './llm-view.js';
 
 // Section → the api areas its data comes from: the "Mock data" note (GAIFA patch 5, PATCHES.md).
-export const SETTINGS_AREAS = { general: ['settings', 'system'], machine: ['settings', 'memory', 'system'], services: ['settings', 'services', 'repos'], llms: ['services', 'llm'],
+export const SETTINGS_AREAS = { general: ['settings', 'system', 'desktop'], machine: ['settings', 'memory', 'system'], services: ['settings', 'services', 'repos'], llms: ['services', 'llm'],
   agent: [], permissions: ['settings', 'tools'], speech: ['settings'], sessions: ['sessions'], about: ['services', 'system'] };
 
 // ---------- paths into the Settings object ----------
@@ -118,6 +119,7 @@ export function sections(ctx = {}) {
   const svcName = id => (ctx.services || []).find(s => s.id === id)?.name || id;
   const agentOn = !ctx.services || hasMod(ctx, 'agent');
   const relayOn = !ctx.services || hasMod(ctx, 'relay');
+  const dk = () => d.desktop?.enabled !== false;   // desktop-notifications 4.1: the rest only while it is on
   const secs = [
     { id: 'general', label: 'General', icon: 'gear', areas: SETTINGS_AREAS.general, groups: [
       { id: 'hub', label: 'Hub', summary: () => `Port ${d.hub?.port ?? '—'}${ctx.system ? ` · v${ctx.system.hub.version}` : ''}`, rows: [
@@ -129,6 +131,24 @@ export function sections(ctx = {}) {
       { id: 'network', label: 'Network', summary: () => 'Other devices on your network: off unless you open it', rows: [
         block('lan', 'NetworkCard', { label: 'Other devices on your network', card: true,
           keywords: ['network', 'LAN', 'wifi', 'phone', 'other devices', 'remote', 'access', 'password', 'sign in', 'firewall', '0.0.0.0', 'tailscale'] }),
+      ] },
+      // plan desktop-notifications 4.1: notifications on this computer
+      { id: 'notifications', label: 'Notifications', summary: () => desktopSummary(d), rows: [
+        block('desktop', 'DesktopCard', { label: 'This computer', card: true, keywords: ['notify', 'notifications', 'desktop', 'popup', 'toast', 'sound', 'test'] }),
+        field('dkOn', 'desktop.enabled', { label: 'Desktop notifications', hint: 'On this computer, not only in GAIFA’s page. A test instance of GAIFA (--dev) never sends them.', control: 'toggle', keywords: ['notify', 'disable', 'turn off', 'desktop'] }),
+        field('dkChats', 'desktop.chats', { label: 'When a chat needs you', hint: 'An approval card, a question, or a sub-agent’s card: the chat’s title and why.', control: 'toggle', when: dk, keywords: ['approval', 'question', 'waiting', 'needs you'] }),
+        field('dkFailed', 'desktop.failed', { label: 'When a chat stops with an error', control: 'toggle', when: dk, keywords: ['error', 'failed'] }),
+        field('dkFinished', 'desktop.finished', { label: 'When a chat finishes', hint: 'Long turns: those that took longer than the time below, and scheduled tasks’ runs.', control: 'segmented', when: dk,
+          choices: [{ value: 'long', label: 'Long turns' }, { value: 'all', label: 'Every turn' }, { value: 'off', label: 'Off' }], keywords: ['done', 'finished', 'complete'] }),
+        field('dkAfter', 'desktop.finished_after_s', { label: 'A long turn takes', control: 'number', min: 0, max: 3600, unit: 'seconds', width: 90, when: () => dk() && d.desktop?.finished === 'long', keywords: ['long', 'seconds'] }),
+        field('dkMods', 'desktop.mod_alerts', { label: 'Reminders and alerts from mods', hint: 'Calendar reminders and other mods’ alerts, as they come.', control: 'toggle', when: dk, keywords: ['calendar', 'reminder', 'alert', 'to-do'] }),
+        field('dkStartup', 'desktop.startup', { label: 'Today’s list at startup', hint: 'When the computer starts: today’s events, to-dos and reminders, overdue ones and reminders not yet seen, in one notification that stays until you close it.', control: 'toggle', when: dk,
+          keywords: ['startup', 'boot', 'login', 'calendar', 'today', 'agenda', 'to-dos', 'reminders'] }),
+        field('dkSeconds', 'desktop.seconds', { label: 'Stays for', hint: 'Today’s list stays until you close it.', control: 'number', min: 1, max: 120, unit: 'seconds', width: 90, when: dk, keywords: ['timeout', 'duration'] }),
+        field('dkSound', 'desktop.sound', { label: 'Sound', hint: 'A short sound from your desktop’s sound theme.', control: 'select', when: dk,
+          choices: [{ value: 'message-new-instant', label: 'New message (default)' }, { value: 'message', label: 'Message' }, { value: 'bell', label: 'Bell' },
+            { value: 'complete', label: 'Complete' }, { value: 'dialog-information', label: 'Information' }, { value: 'off', label: 'No sound' }], keywords: ['sound', 'noise', 'silent', 'mute', 'chime'] }),
+        field('dkWatching', 'desktop.when_watching', { label: 'Also for the chat I’m looking at', hint: 'Off: a chat open in a focused GAIFA window on this computer doesn’t notify.', control: 'toggle', when: dk, keywords: ['focus', 'watching'] }),
       ] },
       { id: 'interface', label: 'Interface', summary: c => `${cap(c.theme || 'system')} theme · ${c.density || 'compact'} · sidebar ${c.nav?.services || 'list'}`, rows: [
         instant('theme', 'ui.theme', { label: 'Theme', hint: 'System follows your OS setting. Applied immediately.', control: 'segmented',

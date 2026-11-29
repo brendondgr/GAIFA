@@ -45,3 +45,20 @@ async def test_startup_now_without_calendar(app, client):
     r = await client.post("/api/desktop/startup")
     assert r.json() == {"sent": False, "why": "the calendar mod isn't installed"}
 
+
+
+async def test_note_events(app, client, monkeypatch):
+    from utils.desktop import session
+
+    _fake(app.state.hub)
+    opened = []
+    monkeypatch.setattr(session, "open_url", lambda url, token=None: opened.append((url, token)) or (True, "xdg-open"))
+    r = await client.post("/api/desktop/notes/0123456789ab", json={"event": "shown", "id": 4})
+    assert r.json() == {"ok": False}                                     # a note this hub doesn't know
+    r = await client.post("/api/desktop/notes/0123456789ab", json={"event": "closed", "id": 4, "action": "open", "route": "#/calendar", "token": "t"})
+    assert r.json() == {"ok": True} and opened == [("http://127.0.0.1:7000/#/calendar", "t")]
+    assert (await client.post("/api/desktop/notes/not-a-ref", json={"event": "shown"})).status_code == 422
+    assert (await client.post("/api/desktop/notes/0123456789ab", json={"event": "closed", "route": "https://x"})).status_code == 422
+    r = await client.put("/api/desktop/presence", json={"client": "p1", "visible": True, "focused": False, "threads": [], "can_notify": True})
+    assert r.json() == {"counted": True} and (await client.get("/api/desktop/status")).json()["tab"] is True
+    await app.state.hub.desktop.close()

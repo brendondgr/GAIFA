@@ -85,8 +85,8 @@ class FreedesktopBackend(Backend):
     actions = True
     persistent = True
 
-    def __init__(self, tool: str, gdbus: str | None = None) -> None:
-        self.tool, self.gdbus = tool, gdbus
+    def __init__(self, tool: str, gdbus: str | None = None, systemd_run: str | None = None) -> None:
+        self.tool, self.gdbus, self.systemd_run = tool, gdbus, systemd_run
 
     async def available(self) -> tuple[bool, str]:
         if not self.gdbus:
@@ -116,6 +116,22 @@ class FreedesktopBackend(Backend):
             cmd.append(f"--action={aid}={label}")
         cmd += ["--", note.title, note.body]
         return cmd
+
+    def detached(self, note: Note, ref: str, hub: str, route: str | None, python: str, waiter: str) -> list[str] | None:
+        """The command that shows `note` from a transient systemd user unit running `waiter.py` (plan desktop-notifications
+        5.2): the wait for a click outlives the hub. None without systemd-run."""
+        if not self.systemd_run:
+            return None
+        return [self.systemd_run, "--user", "--quiet", "--collect", f"--unit=gaifa-note-{ref}", "--description=GAIFA notification",
+                python, waiter, "--hub", hub, "--ref", ref, *(["--route", route] if route else []), "--", *self.command(note)]
+
+    async def spawn(self, cmd: list[str]) -> tuple[bool, str]:
+        """Starts the unit (systemd-run returns once it runs). (ok, why not)."""
+        try:
+            rc, out = await _run(*cmd, timeout=10)
+        except (TimeoutError, OSError) as e:
+            return False, f"systemd-run: {type(e).__name__}"
+        return rc == 0, out.strip()[:300]
 
     async def send(self, note: Note, on_id: Any = None) -> Sent:
         """Shows it; with actions, waits until it closes (the caller runs this in a task) and says which was chosen.
@@ -161,5 +177,5 @@ def detect(which: Any = shutil.which, platform: str = sys.platform) -> Backend:
         return MacBackend() if which("osascript") else NoBackend("osascript isn't on PATH")
     tool = which("notify-send")
     if tool:
-        return FreedesktopBackend(tool, which("gdbus"))
+        return FreedesktopBackend(tool, which("gdbus"), which("systemd-run"))
     return NoBackend("notify-send isn't installed (libnotify; e.g. `sudo dnf install libnotify` or `sudo apt install libnotify-bin`)")

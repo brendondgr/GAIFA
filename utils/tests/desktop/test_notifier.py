@@ -99,10 +99,10 @@ async def test_watching_and_presence(tmp_path):
 async def test_open_on_click(tmp_path, monkeypatch):
     n, be, _ = _notifier(tmp_path, answer="open")
     opened = []
-    monkeypatch.setattr("utils.cli_platform.open_url", lambda url: opened.append(url) or 0)
+    monkeypatch.setattr("utils.desktop.session.open_url", lambda url, token=None: opened.append(url) or (True, "xdg-open"))
     await n.send(Note(title="x", actions=[("open", "Open chat")]), key="chat:t9", route="#/chat/t9", wait=True)
     assert opened == ["http://127.0.0.1:7000/#/chat/t9"]
-    assert "chat:t9" in n.ids
+    assert "chat:t9" not in n.ids               # clicked: it closed, so the next one is new
     n.backend.answer = None                     # closed without a click: forgotten, the next one is new
     await n.send(Note(title="y"), key="chat:t8", wait=True)
     assert "chat:t8" not in n.ids

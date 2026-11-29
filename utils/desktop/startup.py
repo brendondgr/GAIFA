@@ -99,7 +99,15 @@ class Startup:
 
     def _keep(self, boot: str | None, shown: bool, count: int) -> None:
         self.file.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(self.file, json.dumps({"boot": boot, "ts": time.time(), "shown": shown, "items": count}) + "\n")
+        write_atomic(self.file, json.dumps({"boot": boot, "ts": time.time(), "shown": shown, "items": count,
+                                            "id": self.notifier.ids.get("startup")}) + "\n")
+
+    def _keep_id(self) -> None:
+        """The list's notification id, so a hub restarted in this boot replaces it instead of adding a second (5.4)."""
+        cur = self.last() or {"boot": self.boot(), "ts": time.time(), "shown": True, "items": 0}
+        cur["id"] = self.notifier.ids.get("startup")
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(self.file, json.dumps(cur) + "\n")
 
     def start(self) -> None:
         self.task = asyncio.create_task(self.run())
@@ -178,7 +186,12 @@ class Startup:
             if not force:
                 return {"sent": False, "why": "nothing on today", "items": 0}
             body = "Nothing on your calendar today, and no open to-dos."
+        last = self.last() or {}
+        if "startup" not in self.notifier.ids and last.get("id") and last.get("boot") == self.boot():
+            self.notifier.ids["startup"] = int(last["id"])          # still on screen from before a hub restart: replace it
         await self.notifier.send(Note(title=title, body=body, icon=self.notifier.icon(), seconds=0, urgency="critical",
                                       actions=[("default", "Open calendar"), ("open", "Open calendar"), ("dismiss", "Dismiss")]),
                                  key="startup", route="#/calendar")
+        if force:
+            self._keep_id()
         return {"sent": True, "why": None, "items": count}

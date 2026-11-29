@@ -782,6 +782,7 @@ export function createMockApi() {
     async testDesktop() { await net(); return { sent: false, why: 'the mock has no desktop' }; },
     async showDesktopStartup() { await net(); return { sent: false, why: 'the mock has no desktop' }; },
     async desktopPresence() { return { counted: false }; },
+    async desktopNoteEvent() { return { ok: false }; },
     // capability-enablement 3.1–3.4: setup in the mock: a plan from the service, a job that makes it set up in ~1.5 s
     async getSetupPlan(ids) { await net(); const list = (Array.isArray(ids) ? ids : String(ids).split(',')).map(getSvc);
       return { stage: 'plan', setups: list.map(s => s.id), mods: list.map(s => s.id), disk_gb: list.reduce((a, s) => a + (s.setup_gb ?? 0.1), 0), images: {},

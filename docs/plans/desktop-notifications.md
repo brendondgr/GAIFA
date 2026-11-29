@@ -74,6 +74,23 @@ The hub sends them (it runs in the user's session as `gaifa.service`, so it has 
 - [x] The whole flow on the installed hub, then `uv run pytest` green. *(2026-11-28: the hub's suite 2239 passed, the agent's 584; a real chat whose turn failed (no chat model answering) notified with its title; the question and approval cases wait for a chat model.)*
 - [ ] The user: a real reboot shows the day's list *(it ran once already: the computer booted at 2026-11-27 11:10:05 and the list was shown at 11:10:34 with 1 item, `data/state/desktop/startup.json`; a restart in the same boot showed nothing)* and it stays until closed; the sound is the one they want.
 
+## Phase 5 — A click that opens the page (S)
+
+Asked for 2026-11-29: **Open calendar** on the day's list did nothing. Two causes, both found live: the hub starts at boot before the desktop session, so its environment has no `WAYLAND_DISPLAY`/`DISPLAY` and `xdg-open` found no browser it could start ("no method available", exit 3); and the wait for the click ran inside the hub, so a `gaifa restart` left the list on screen with buttons nobody listened to. The user also wants a click to bring GAIFA's open tab forward when there is one, else open the browser at the page. A browser brings a tab forward only from that tab's own notification, so notes go through the open tab when it may show them.
+
+- [x] **5.1 The session's display: `utils/desktop/session.py`.** `session_env()` lays `systemctl --user show-environment`'s display keys (`WAYLAND_DISPLAY`, `DISPLAY`, `XDG_CURRENT_DESKTOP`, …) over the process's; `open_url(url, token)` runs `xdg-open` (or `gio open`, `open`; WSL as before) with them and the click's activation token (`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID`) so the browser may come to the front. `Notifier.open(route, token)` uses it and keeps `last_open` for the status.
+  *Done when:* `utils/tests/desktop/test_click.py` (the overlay, the token and env passed, a failing `xdg-open` reported).
+- [x] **5.2 The click outlives the hub: `utils/desktop/waiter.py`.** `FreedesktopBackend.detached()` starts `waiter.py` in a transient user unit (`systemd-run --user --collect --unit=gaifa-note-<ref>`); it runs `notify-send --activation-token-fd`, posts `POST /api/desktop/notes/{ref}` `{event: shown, id}` and, when it closes, `{event: closed, action, route, token}`; a hub restarted since opens the route it sends (only `#/…`); with the hub down, the waiter opens the page itself. Without `systemd-run` (macOS, no systemd) the wait stays in the hub. The status says `survives_restart`.
+  *Done when:* `test_click.py` (a fake `notify-send` that writes a token: told, or opened by the waiter; the unit's command; a restarted hub; a foreign URL refused; the fallback), `test_routes.py` (the notes route).
+- [x] **5.3 GAIFA's open tab shows them: `web/desktop-presence.js`, `utils/desktop/notifier.py`.** The page reports `can_notify` (the browser allowed it); the hub sends a note to the most recently heard such tab as `{type: "desktop_note", ref, client, title, body (text), route, tag, sticky, seconds}` and waits 2 s for its `shown`; the tab shows a browser notification (silent: the hub plays the sound; `requireInteraction` for the day's list) whose click focuses the tab and sets `location.hash` to the route; no answer → the unit. Settings → General → Notifications says which and has **Allow in this browser**.
+  *Done when:* `desktop-presence.test.mjs` (another tab's note ignored, the click, not allowed → nothing, `allow()`), `test_click.py` (the event, plain text, `page`).
+- [x] **5.4 One list after a restart: `utils/desktop/startup.py`.** The list's notification id is kept in `startup.json` with the boot, so Show now after a hub restart replaces it instead of adding a second.
+  *Done when:* `test_startup.py::test_a_restarted_hub_replaces_the_list`.
+
+**Checks & deliverables — Phase 5**
+- [x] On the installed hub (2026-11-29): the list shown by a unit, `gaifa restart` with it on screen (the unit kept running), **Open calendar** pressed through Plasma (`org.kde.NotificationManager.InvokeAction`): the restarted hub got `closed: open` and `xdg-open` opened `#/calendar` (`ok`; it had failed with exit 3 from the hub's own environment).
+- [ ] The user: a real click brings LibreWolf forward (Plasma's activation token comes only with a real click); after **Allow in this browser**, a note from the open tab brings that tab forward.
+
 ## 4. Deliverables
 
 | Deliverable | Description | Location |
@@ -84,4 +101,5 @@ The hub sends them (it runs in the user's session as `gaifa.service`, so it has 
 | The agent's hook | what each turn's end means for you | `services/agent/agent/desktop.py` |
 | Presence | what this page shows | `web/desktop-presence.js` |
 | Settings | General → Notifications | `web/settings/schema.js`, `web/settings/blocks-desktop.js` |
+| Opening a page | the session's display, the waiter in its own unit, notes through the open tab | `utils/desktop/session.py`, `utils/desktop/waiter.py`, `web/desktop-presence.js` |
 | Tests | fake backend and player, routes, the agent hook, the page | `utils/tests/desktop/`, `services/agent/tests/test_desktop_notify.py`, `utils/tests/web/` |

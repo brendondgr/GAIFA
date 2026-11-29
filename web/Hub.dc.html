@@ -944,7 +944,7 @@ class Component extends DCLogic {
     const forceMock = new URLSearchParams(location.search).has('mock');
     this.api = hub.createApi({ base: window.GAIFA_API_BASE ?? null, liveAreas: forceMock ? [] : (window.GAIFA_LIVE_AREAS || []), mock: mod.createMockApi() });
     this.ModKit = modKitMod; modKitMod.store.attach(this.api);   // 4.2: mod pages' remembered choices, on the hub
-    imp('desktop-presence.js').then(m => m.presence.start(this.api));   // desktop-notifications 2.2: no notification for the chat you're looking at
+    imp('desktop-presence.js').then(m => { this.Presence = m.presence; m.presence.start(this.api); });   // desktop-notifications 2.2: no notification for the chat you're looking at
     imp('setup-dialog.js').then(m => m.install({ api: this.api, toast: (t, l) => this.toast(t, l), on: this.modOn, go: h => this.go(h) }));   // capability-enablement 3.4
     this.UiPrefs = uiPrefsMod; uiPrefsMod.uiPrefs.attach(this.api);   // settings-that-stick 3.2: the UI's choices, saved in config.toml
     uiPrefsMod.uiPrefs.onError = e => { if (!this.prefErrShown) { this.prefErrShown = true; this.toast(`Couldn’t save: kept in this browser only (${e?.detail || e?.message || e})`, 'error'); } };
@@ -1167,6 +1167,7 @@ class Component extends DCLogic {
       case 'memory': this.setState({ memory: ev.memory }); break;
       case 'gpu': if (ev.gpu) this.setState({ gpu: ev.gpu }); break;
       case 'notification': this.modNotify(ev); break;   // calendar 2.2
+      case 'desktop_note': this.Presence?.onEvent(ev); break;   // desktop-notifications 5.3: this tab shows it, so a click brings it forward
       case 'badge': if (this.Notify) this.setState(st => ({ services: this.Notify.withBadge(st.services, ev) })); break;
       case 'approval': this.loadApprovals(); break;
       case 'settings': clearTimeout(this.setT); this.setT = setTimeout(() => this.api.getSettings().then(st => this.applySettings(st)).catch(() => {}), 150); break;   // 2.3: another page or tab saved

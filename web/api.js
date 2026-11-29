@@ -36,12 +36,13 @@ export const METHOD_AREA = {
   getUiStore: 'ui_store', saveUiStore: 'ui_store',
   getLanTailscale: 'lan', checkLanTailscale: 'lan', lanPairCode: 'lan',   // plan phone-access 1.4, 2.4
   getLan: 'lan', saveLan: 'lan', setLanPassword: 'lan', signOutLanDevice: 'lan', signOutThisDevice: 'lan', restartHub: 'system',
-  getDesktop: 'desktop', testDesktop: 'desktop', showDesktopStartup: 'desktop', desktopPresence: 'desktop',   // plan desktop-notifications
+  getDesktop: 'desktop', testDesktop: 'desktop', showDesktopStartup: 'desktop', desktopPresence: 'desktop', desktopNoteEvent: 'desktop',   // plan desktop-notifications
   getSetupPlan: 'setup', startSetup: 'setup', getSetupJob: 'setup', cancelSetup: 'setup', testSetup: 'setup', getSetupPrompt: 'setup',   // capability-enablement 3.1–3.4
 };
 
 // HubEvent type → area, for merging live and mock event streams.
 export const EVENT_AREA = {
+  desktop_note: 'desktop',   // desktop-notifications 5.3: a note for this tab to show
   service: 'services', memory: 'memory', gpu: 'gpu', output: 'outputs', output_deleted: 'outputs', model: 'models', model_deleted: 'models',
   activity: 'events', job: 'events', alert: 'events', alert_cleared: 'events',
   approval: 'tools', tool_call: 'tools', grant: 'tools', grant_deleted: 'tools',
@@ -218,6 +219,7 @@ export function createHttpApi(base = '', { fetch: fetchFn = globalThis.fetch?.bi
     testDesktop: () => req('POST', '/api/desktop/test'),
     showDesktopStartup: () => req('POST', '/api/desktop/startup'),
     desktopPresence: p => req('PUT', '/api/desktop/presence', { json: p }),
+    desktopNoteEvent: (ref, body) => req('POST', `/api/desktop/notes/${enc(ref)}`, { json: body }),   // 5.3: this tab showed the note
     // capability-enablement 3.1–3.2: setting mods up from the app (the same gaifa setup), and the coding-agent prompt
     getSetupPlan: ids => req('GET', `/api/setup/plan${qs({ ids })}`),
     startSetup: (ids, answers = {}) => req('POST', '/api/setup', { json: { ids, answers } }),

@@ -20,9 +20,9 @@ function fakeDom() {
 
 test('reports on start, on focus changes and when the chats change; only what changed', async () => {
   const { doc, win, fire, ls } = fakeDom(), sent = [];
-  const p = P.createPresence({ doc, win, every: 1e9, id: 'p_test' });
+  const p = P.createPresence({ doc, win, every: 1e8, id: 'p_test' });
   await p.start({ desktopPresence: async s => { sent.push(s); return { counted: true }; } });
-  assert.deepEqual(sent, [{ client: 'p_test', visible: true, focused: true, threads: [] }]);
+  assert.deepEqual(sent, [{ client: 'p_test', visible: true, focused: true, threads: [], can_notify: false }]);   // Node has no Notification
   await p.setChats(['t_1', null, 't_2', 't_1']);
   assert.deepEqual(sent.at(-1).threads, ['t_1', 't_2']);
   doc.focused = false; fire('blur');
@@ -39,10 +39,33 @@ test('reports on start, on focus changes and when the chats change; only what ch
 
 test('a hub that refuses is tried again next time', async () => {
   const { doc, win } = fakeDom(); let n = 0;
-  const p = P.createPresence({ doc, win, every: 1e9 });
+  const p = P.createPresence({ doc, win, every: 1e8 });
   await p.start({ desktopPresence: async () => { n++; throw new Error('404'); } });
   await p.setChats([]);                                     // the same state, but the last one failed
   assert.equal(n, 2);
+  p.stop();
+});
+
+function FakeNote(title, opts) { FakeNote.made.push(this); Object.assign(this, { title, opts, closed: false }); }
+FakeNote.made = []; FakeNote.permission = 'granted';
+FakeNote.prototype.close = function () { this.closed = true; };
+FakeNote.requestPermission = async () => { FakeNote.permission = 'granted'; return 'granted'; };
+
+test('5.3: this tab shows its notes; a click brings it forward and goes to the route', async () => {
+  const { doc, win } = fakeDom(), sent = [], events = [];
+  win.location = { hash: '#/chat' }; win.focus = () => { win.focused = true; };
+  const p = P.createPresence({ doc, win, every: 1e8, id: 'p_me', N: FakeNote });
+  await p.start({ desktopPresence: async s => { sent.push(s); }, desktopNoteEvent: async (ref, b) => { events.push([ref, b]); } });
+  assert.equal(sent[0].can_notify, true);
+  assert.equal(p.show({ type: 'desktop_note', client: 'p_other', ref: 'r0' }), null);            // another tab's
+  const n = await p.onEvent({ type: 'desktop_note', client: 'p_me', ref: 'r1', title: 'Your day', body: 'Today', route: '#/calendar', tag: 'startup', sticky: true, seconds: 0 });
+  assert.deepEqual(events, [['r1', { event: 'shown' }]]);
+  assert.equal(n.opts.requireInteraction, true); assert.equal(n.opts.silent, true); assert.equal(n.opts.tag, 'startup');
+  n.onclick();
+  assert.equal(win.focused, true); assert.equal(win.location.hash, '#/calendar'); assert.equal(n.closed, true);
+  FakeNote.permission = 'default';
+  assert.equal(p.show({ type: 'desktop_note', client: 'p_me', ref: 'r2' }), null);              // not allowed: the hub falls back
+  assert.equal(await p.allow(), 'granted'); assert.equal(sent.at(-1).can_notify, true);
   p.stop();
 });
 
@@ -64,4 +87,5 @@ test('the Notifications group: summary, status words, rows', { skip: (B.skip || 
   const off = S.sections({ draft: { desktop: { ...d, enabled: false } } }).find(s => s.id === 'general').groups.find(x => x.id === 'notifications');
   assert.equal(off.rows.find(r => r.key === 'desktop.sound').when(), false);
   assert.equal(after.validate?.(9999), 'Between 0 and 3600 seconds');
+  assert.match(B.tabLine('granted'), /brings it to the front/); assert.match(B.tabLine('denied'), /blocks/); assert.match(B.tabLine('default'), /Let this tab/);
 });

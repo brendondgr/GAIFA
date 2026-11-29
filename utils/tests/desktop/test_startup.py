@@ -75,3 +75,17 @@ async def test_no_calendar_no_server_off(tmp_path):
     assert (await s.run())["why"] == "off"
     assert (await s.show())["sent"]                       # Show now works with the startup list off
     await s.notifier.close()
+
+
+async def test_a_restarted_hub_replaces_the_list(tmp_path):
+    """5.4: the list's id is kept with the boot, so Show now after a hub restart replaces it instead of adding a second."""
+    s, be = _startup(tmp_path)
+    await s.run()
+    assert s.last()["id"] == 101
+    s2, be2 = _startup(tmp_path)                       # the hub restarted: a new notifier, the same file and boot
+    await s2.show(force=True)
+    assert be2.notes[0].replace_id == 101 and s2.last()["id"] == 101
+    s3, be3 = _startup(tmp_path, boot="b9")            # another boot: a new one
+    await s3.show(force=True)
+    assert be3.notes[0].replace_id is None
+    await s.notifier.close(); await s2.notifier.close(); await s3.notifier.close()

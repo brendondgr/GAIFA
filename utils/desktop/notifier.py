@@ -3,16 +3,29 @@ becomes a notification on this computer, and sends it with GAIFA's logo, a quiet
 
 Off on test instances: a hub started with `--dev` or `--demo-mods`, or with `GAIFA_DESKTOP=off` (the test suite).
 A chat that is open in a focused GAIFA page on this machine doesn't notify (`Presence`) unless `when_watching`.
+
+How a note is shown (plan desktop-notifications 5): through GAIFA's open tab when one on this machine may show
+notifications (a `desktop_note` event; the browser brings that tab forward on a click and the tab goes to the route);
+else by `waiter.py` in a transient systemd unit (the click still works after a hub restart); else in this process.
+A click on the last two opens the route with `session.open_url` in the desktop session, with the click's
+activation token so the browser comes to the front.
 """
 
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
 import os
+import re
+import secrets
+import sys
 import time
+from collections import OrderedDict
+from pathlib import Path
 from typing import Any
 
+from utils.desktop import session
 from utils.desktop.backend import Backend, Note, Sent, detect, escape
 from utils.desktop.sound import Player
 
@@ -21,29 +34,45 @@ PRESENCE_TTL_S = 90.0
 HEADLINES = {"needs_you": "Needs your approval", "question": "Has a question for you", "failed": "Stopped with an error",
              "finished": "Finished"}
 LOCAL = {"127.0.0.1", "::1", "localhost"}
+OPEN_ACTIONS = ("default", "open")
+NOTES_KEPT = 500
+PAGE_WAIT_S = 2.0
+WAITER = Path(__file__).with_name("waiter.py")
+ROUTE = re.compile(r"^#/[^\s]{0,300}$")
+
+
+def plain(body: str) -> str:
+    """Body markup → text, for the browser's notifications."""
+    return html.unescape(re.sub(r"<[^>]+>", "", body))
 
 
 class Presence:
-    """What GAIFA pages on this machine show: `{client: (ts, visible, focused, threads)}`, kept PRESENCE_TTL_S."""
+    """What GAIFA pages on this machine show: `{client: (ts, visible, focused, threads, can_notify)}`, kept PRESENCE_TTL_S."""
 
     def __init__(self, clock: Any = time.time) -> None:
         self.clock = clock
-        self.pages: dict[str, tuple[float, bool, bool, frozenset[str]]] = {}
+        self.pages: dict[str, tuple[float, bool, bool, frozenset[str], bool]] = {}
 
-    def update(self, client: str, visible: bool, focused: bool, threads: list[str], host: str | None) -> bool:
+    def update(self, client: str, visible: bool, focused: bool, threads: list[str], host: str | None, can_notify: bool = False) -> bool:
         if (host or "") not in LOCAL:
             return False                # a page on another device: you aren't at this computer
-        self.pages[client] = (self.clock(), visible, focused, frozenset(threads))
+        self.pages[client] = (self.clock(), visible, focused, frozenset(threads), can_notify)
         return True
 
-    def watching(self, thread: str) -> bool:
+    def fresh(self) -> dict[str, tuple[float, bool, bool, frozenset[str], bool]]:
         now = self.clock()
-        for c, (ts, visible, focused, threads) in list(self.pages.items()):
-            if now - ts > PRESENCE_TTL_S:
+        for c, page in list(self.pages.items()):
+            if now - page[0] > PRESENCE_TTL_S:
                 del self.pages[c]
-            elif visible and focused and thread in threads:
-                return True
-        return False
+        return self.pages
+
+    def watching(self, thread: str) -> bool:
+        return any(visible and focused and thread in threads for _, visible, focused, threads, _ in self.fresh().values())
+
+    def notifier_page(self) -> str | None:
+        """The open GAIFA tab that may show notifications (the browser allowed it), the most recently heard first."""
+        pages = [(ts, c) for c, (ts, _, _, _, can) in self.fresh().items() if can]
+        return max(pages)[1] if pages else None
 
 
 class Notifier:
@@ -58,6 +87,8 @@ class Notifier:
         self.tasks: set[asyncio.Task[Any]] = set()
         self.sent_count = 0
         self.last: dict[str, Any] | None = None
+        self.notes: OrderedDict[str, dict[str, Any]] = OrderedDict()   # ref → {key, route, shown}: notes waiting on a click
+        self.last_open: dict[str, Any] | None = None
 
     # ---- whether -----------------------------------------------------------------------------
 
@@ -145,13 +176,57 @@ class Notifier:
 
     # ---- how ---------------------------------------------------------------------------------
 
-    async def send(self, note: Note, key: str | None = None, route: str | None = None, wait: bool = False) -> None:
-        """Shows `note` (replacing the last one with the same key) and plays the sound; a click on an action opens
-        `route`. Returns once the server has it; the wait for a click runs in a task (`wait`: in this call)."""
+    async def send(self, note: Note, key: str | None = None, route: str | None = None, wait: bool = False) -> str:
+        """Shows `note` (replacing the last one with the same key) and plays the sound; a click opens `route`. Returns how
+        it went out (`page`, `unit`, `process`) once it is on screen; the wait for a click never blocks the caller."""
         if key and key in self.ids:
             note.replace_id = self.ids[key]
+        ref = secrets.token_hex(6)
         shown = asyncio.Event()
+        self.notes[ref] = {"key": key, "route": route, "shown": shown, "ts": time.time()}
+        while len(self.notes) > NOTES_KEPT:
+            self.notes.popitem(last=False)
+        self.sent_count += 1
+        self.last = {"title": note.title, "ts": time.time(), "key": key}
+        if self.cfg.sound != "off":
+            self._spawn(self.player.play(self.cfg.sound))
+        page = self.presence.notifier_page() if route is not None and self.hub_bus() is not None else None
+        if page:
+            self.hub_bus().publish({"type": "desktop_note", "ref": ref, "client": page, "title": note.title, "body": plain(note.body),
+                                    "route": route, "tag": key or ref, "sticky": note.seconds == 0, "seconds": note.seconds})
+            if await self._shown(shown, PAGE_WAIT_S):
+                return self._went("page")
+        cmd = self.unit_command(note, ref, route)
+        if cmd:
+            ok, why = await self.backend.spawn(cmd)
+            if ok:
+                await self._shown(shown, 5)
+                return self._went("unit")
+            log.warning("systemd-run didn't start the notification's unit: %s", why)
+        return await self._in_process(note, key, route, shown, ref, wait)
 
+    def hub_bus(self) -> Any:
+        return getattr(self.hub, "bus", None)
+
+    def unit_command(self, note: Note, ref: str, route: str | None) -> list[str] | None:
+        detached = getattr(self.backend, "detached", None)
+        if detached is None or sys.platform == "darwin":
+            return None
+        return detached(note, ref, f"http://127.0.0.1:{self.hub.port}", route, sys.executable, str(WAITER))
+
+    def _went(self, how: str) -> str:
+        if self.last is not None:
+            self.last["via"] = how
+        return how
+
+    async def _shown(self, ev: asyncio.Event, timeout: float) -> bool:
+        try:
+            await asyncio.wait_for(ev.wait(), timeout)
+            return True
+        except TimeoutError:
+            return False
+
+    async def _in_process(self, note: Note, key: str | None, route: str | None, shown: asyncio.Event, ref: str, wait: bool) -> str:
         def on_id(i: int) -> None:
             if key:
                 self.ids[key] = i
@@ -167,29 +242,46 @@ class Notifier:
                 return
             finally:
                 shown.set()
-            if key and sent.id and self.ids.get(key) == sent.id and sent.action is None:
-                self.ids.pop(key, None)          # closed: the next one about it is a new one
-            if sent.action in ("default", "open") and route is not None:
-                await self.open(route)
+            await self.note_event(ref, "closed", sent.id, sent.action, None, None)
 
-        self.sent_count += 1
-        self.last = {"title": note.title, "ts": time.time(), "key": key}
-        sound = self.cfg.sound
-        if sound != "off":
-            self._spawn(self.player.play(sound))
         task = self._spawn(run())
         if wait:
             await task
         else:
-            try:
-                await asyncio.wait_for(shown.wait(), 5)
-            except TimeoutError:
-                pass
+            await self._shown(shown, 5)
+        return self._went("process")
 
-    async def open(self, route: str) -> None:
-        from utils.cli_platform import open_url
+    async def note_event(self, ref: str, event: str, nid: int | None = None, action: str | None = None,
+                         token: str | None = None, route: str | None = None) -> bool:
+        """What became of a note: `shown` (its id, from the waiter or the page) or `closed` (the action chosen, the
+        click's activation token). A click on Open opens its route; a hub restarted since takes the route sent along."""
+        n = self.notes.get(ref)
+        key = n["key"] if n else None
+        if event == "shown":
+            if n is None:
+                return False
+            if key and nid:
+                self.ids[key] = nid
+            log.info("notification %s (%s) shown", nid, key or ref)
+            n["shown"].set()
+            return True
+        self.notes.pop(ref, None)
+        log.info("notification %s (%s) closed: %s", nid, key or ref, action or "no action (closed or timed out)")
+        if key and nid and self.ids.get(key) == nid:
+            self.ids.pop(key, None)              # closed: the next one about it is a new one
+        target = (n or {}).get("route") or route
+        if action in OPEN_ACTIONS and target and ROUTE.match(target):
+            await self.open(target, token)
+        return True
 
-        await asyncio.to_thread(open_url, self.url(route))
+    async def open(self, route: str, token: str | None = None) -> bool:
+        """The page in the desktop session's browser, brought to the front with the click's activation token."""
+        url = self.url(route)
+        ok, how = await asyncio.to_thread(session.open_url, url, token)
+        self.last_open = {"route": route, "ts": time.time(), "ok": ok, "how": how, "token": bool(token)}
+        if not ok:
+            log.warning("couldn't open %s: %s", url, how)
+        return ok
 
     def _spawn(self, coro: Any) -> asyncio.Task[Any]:
         t = asyncio.create_task(coro)
@@ -201,7 +293,9 @@ class Notifier:
         ok, server = await self.backend.available() if self.backend.name != "none" else (False, self.off_reason() or "")
         return {"backend": self.backend.name, "server": server if ok else None, "available": ok,
                 "problem": None if ok else server, "off": self.off_reason(), "sound_player": self.player.describe(),
-                "actions": self.backend.actions, "sent": self.sent_count, "last": self.last}
+                "actions": self.backend.actions, "sent": self.sent_count, "last": self.last, "last_open": self.last_open,
+                "tab": self.presence.notifier_page() is not None,
+                "survives_restart": bool(getattr(self.backend, "systemd_run", None)) and sys.platform != "darwin"}
 
     async def close(self) -> None:
         for t in list(self.tasks):

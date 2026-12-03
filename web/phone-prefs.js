@@ -18,7 +18,7 @@ export const CHOICES = {
   one_tap: [true, false],
   text: [15, 16, 17],
 };
-export const DEFAULTS = { width: 760, home: 'chat', swipe: true, menus: 'sheet', buttons: 48, dock: 'row', needs_you: 'both', one_tap: true, text: 16 };
+export const DEFAULTS = { width: 760, home: 'list', swipe: true, menus: 'dropdown', buttons: 44, dock: 'stacked', needs_you: 'both', one_tap: true, text: 16 };   // the user's picks on /lab, 2026-12-03
 
 /** The choices in force: `over` (the lab's) over `saved` (config.toml's) over DEFAULTS; anything not allowed is dropped. */
 export function phonePrefs(saved, over) {

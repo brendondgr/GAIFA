@@ -156,14 +156,14 @@ class OverviewCfg(_Strict):
 
 
 class PhoneUiCfg(_Strict):
-    """`[ui.phone]` (phone-access 3.1): Chat on a phone, as chosen on the /lab page."""
+    """`[ui.phone]` (phone-access 3.1): Chat on a phone, as chosen on the /lab page (the defaults are the user's picks there, 2026-12-03)."""
 
     width: Literal[600, 700, 760] = 760          # Chat takes its phone layout below this width, in px
-    home: Literal["chat", "list"] = "chat"       # Chat opens on the last chat (the list in a drawer) or on the list itself
+    home: Literal["chat", "list"] = "list"       # Chat opens on the list itself or on the last chat (the list in a drawer)
     swipe: bool = True                           # a swipe from the left edge opens the list
-    menus: Literal["sheet", "dropdown"] = "sheet"   # the model menu and the mode picker: sheets from the bottom, or menus
-    buttons: Literal[44, 48, 56] = 48            # the height of a docked card's buttons, in px
-    dock: Literal["row", "stacked"] = "row"      # a docked card's buttons side by side, or one per line
+    menus: Literal["sheet", "dropdown"] = "dropdown"   # Chat's menus by their buttons, or sheets from the bottom
+    buttons: Literal[44, 48, 56] = 44            # the height of a docked card's buttons, in px
+    dock: Literal["row", "stacked"] = "stacked"  # a docked card's buttons one per line, or side by side
     needs_you: Literal["sidebar", "header", "both"] = "both"   # where Needs you is: a row in the list, a bell in the header
     one_tap: bool = True                         # Approve once and Deny on Needs you's rows that may be decided in one tap
     text: Literal[15, 16, 17] = 16               # the chat's text size on a phone, in px

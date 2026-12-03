@@ -36,7 +36,7 @@ async def test_get_and_save_whole_form_writes_nothing(rig, serve):
                    "nav": {"collapsed": False, "services": "list", "hidden": [], "folded": False},
                    "chat": {"steps": "fold", "list": {"show": "chats", "group": "environment", "env_order": "activity", "chat_order": "updated", "collapsed": []}, "environment": None},
                    "overview": {"view": "dashboard", "timeline_range": "24h", "services_range": "24h"},
-                   "phone": {"width": 760, "home": "chat", "swipe": True, "menus": "sheet", "buttons": 48, "dock": "row", "needs_you": "both",
+                   "phone": {"width": 760, "home": "list", "swipe": True, "menus": "dropdown", "buttons": 44, "dock": "stacked", "needs_you": "both",
                              "one_tap": True, "text": 16}},   # phone-access 3.1
             "learning": {"enabled": True, "nightly_at": "03:00", "idle_min": 60, "infer_after": 2, "fade_days": 60},
             "speech_input": {"mics": [], "language": "", "preset": "balanced", "mode": "both"},

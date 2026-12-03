@@ -616,10 +616,11 @@ view = "timeline"           # "dashboard" (default), "table" or "timeline"; "ser
 timeline_range = "7d"       # 1h, 6h, 24h (default) or 7d; services_range: a service's History charts
 
 [ui.phone]                  # Chat on a phone, chosen on the /lab page (phone-access 3.1; only what differs from the defaults)
-home = "list"               # "chat" (default: the last chat, the list in a drawer) or "list" (the list is home, a chat opens over it)
-dock = "stacked"            # a docked card's buttons: "row" (default) or "stacked"; also width (600, 700, 760 = default), swipe,
-                            # menus ("sheet" = default, "dropdown"), buttons (44, 48 = default, 56), needs_you ("sidebar", "header",
-                            # "both" = default), one_tap (true), text (15, 16 = default, 17)
+home = "chat"               # "list" (default: the list is home, a chat opens over it) or "chat" (the last chat, the list in a drawer)
+dock = "row"                # a docked card's buttons: "stacked" (default, one per line) or "row"; also width (600, 700, 760 = default),
+                            # swipe, menus ("dropdown" = default, "sheet"), buttons (44 = default, 48, 56), needs_you ("sidebar",
+                            # "header", "both" = default), one_tap (true), text (15, 16 = default, 17). The defaults are the user's
+                            # picks on the lab (2026-12-03).
 
 [services]
 order = ["relay", "lcpp", "tts", "gen3d", "comfy", "opencode"]

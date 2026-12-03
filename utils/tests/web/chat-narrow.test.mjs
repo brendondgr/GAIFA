@@ -49,6 +49,6 @@ test('the lab: every choice shown once, the frames’ addresses, what changed', 
   assert.deepEqual(P.labFrom(url.slice(1, url.indexOf('#'))), { ...P.DEFAULTS, home: 'list', drawer: true });
   assert.ok(L.frameUrl(P.DEFAULTS, L.SCENES[0]).endsWith('#/chat/t_demo_fox'));
   assert.equal(L.diffCount(P.DEFAULTS, P.DEFAULTS), 0);
-  assert.equal(L.diffCount(P.DEFAULTS, { ...P.DEFAULTS, dock: 'stacked', text: 15 }), 2);
+  assert.equal(L.diffCount(P.DEFAULTS, { ...P.DEFAULTS, dock: 'row', text: 15 }), 2);
   assert.ok(L.RELOAD.has('home') && L.SIZES.some(s => s.w > 600 && s.w < 760), 'a screen between the widths');
 });

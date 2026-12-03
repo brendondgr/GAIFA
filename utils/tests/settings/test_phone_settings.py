@@ -11,7 +11,7 @@ import httpx
 from utils.tests.settings.test_settings import _file, _hub
 
 WEB = Path(__file__).resolve().parents[3] / "web"
-PHONE = {"width": 760, "home": "chat", "swipe": True, "menus": "sheet", "buttons": 48, "dock": "row", "needs_you": "both",
+PHONE = {"width": 760, "home": "list", "swipe": True, "menus": "dropdown", "buttons": 44, "dock": "stacked", "needs_you": "both",
          "one_tap": True, "text": 16}
 
 
@@ -20,16 +20,16 @@ async def test_phone_round_trip(rig, serve):
     async with httpx.AsyncClient(base_url=served.url) as c:
         assert (await c.get("/api/settings")).json()["ui"]["phone"] == PHONE
         assert (await c.get("/api/settings/defaults")).json()["ui"]["phone"] == PHONE
-        r = await c.put("/api/settings", json={"ui": {"phone": {"dock": "stacked", "text": 17}}, "base": {"ui": {"phone": PHONE}}})
+        r = await c.put("/api/settings", json={"ui": {"phone": {"dock": "row", "text": 17}}, "base": {"ui": {"phone": PHONE}}})
         assert r.status_code == 200, r.text
-        assert r.json()["settings"]["ui"]["phone"] == {**PHONE, "dock": "stacked", "text": 17}
+        assert r.json()["settings"]["ui"]["phone"] == {**PHONE, "dock": "row", "text": 17}
         cfg = tomllib.loads(_file(served))
-        assert cfg["ui"]["phone"] == {"dock": "stacked", "text": 17} and cfg["ui"]["theme"] == "dark" and "# mine" in _file(served)
-        await c.put("/api/settings", json={"ui": {"phone": {"home": "list"}}})        # a part changes only that part
-        assert tomllib.loads(_file(served))["ui"]["phone"] == {"dock": "stacked", "text": 17, "home": "list"}
+        assert cfg["ui"]["phone"] == {"dock": "row", "text": 17} and cfg["ui"]["theme"] == "dark" and "# mine" in _file(served)
+        await c.put("/api/settings", json={"ui": {"phone": {"home": "chat"}}})        # a part changes only that part
+        assert tomllib.loads(_file(served))["ui"]["phone"] == {"dock": "row", "text": 17, "home": "chat"}
         await c.put("/api/settings", json={"ui": {"phone": PHONE}})                   # all back to the defaults: the table goes
         assert "phone" not in tomllib.loads(_file(served))["ui"]
-        assert served.hub.config.ui.phone.home == "chat"
+        assert served.hub.config.ui.phone.home == "list"
 
 
 async def test_bad_phone_values_are_refused(rig, serve):

@@ -1,6 +1,6 @@
 # Plan: a relay that stays fast under load, on one or two cores
 
-**Asked for:** 2026-12-13 · **Status:** Phases 1, 2, 4, 5 and 6 built (2026-12-13); Phase 3 (Rust) not built: only past one core's token rate (§ Phase 6)
+**Asked for:** 2026-12-13 · **Status:** Done (2026-12-13): Phases 1, 2, 4, 5 and 6; 10,000 streams at once on one core without an error. Phase 3 (Rust) not built: only past one core's token rate (§ Phase 6)
 
 ## 1. Introduction
 
@@ -30,6 +30,8 @@ The C++ proxy (hand-written epoll, no libraries: `scripts/bench/cppproxy/proxy.c
 |---|---|---|---|
 | Full rate: 300 tokens at 50/s each (500,000 tokens/s in all) | 10,000 of 10,000 on a quiet run; 9,807–8,923 when the kernel's listen queue overflowed | 29 s / 74–91 s | 7–8 ms |
 | Realistic: 24 tokens at 4/s each (40,000 tokens/s in all) | 10,000 of 10,000; 9,783–9,795 with listen-queue drops | 10–12 s / 22 s | 2.2 ms |
+| **With `somaxconn` 16384, realistic** | **10,000 of 10,000, no overflows** | 11.1 s / 21.6 s (32.8 s in all) | 2.1 ms |
+| **With `somaxconn` 16384, full rate** | **10,000 of 10,000, no overflows** | 30 s / 80 s (89 s in all) | 7.0 ms |
 | No proxy, realistic | 10,000 | 0.8 s / 1.4 s | – |
 | Intake alone: 4,000 requests, 2 tokens each | 4,000 | before Phase 6: 26 s / 29 s; after: 2.0 s / 3.9 s | 5.6 → 0.87 ms |
 
@@ -49,7 +51,7 @@ Every failure at 10,000 was a connection the kernel dropped before relay could a
 
 **Then (same day):** Phase 4 (chats first: priority classes, per-endpoint limits, busy endpoints' probes) and Phase 6 (10,000 at once) built; see their steps.
 
-**Left:** 6.5 (raise `somaxconn`, the user's). Phase 3 only to go past one core's ~40–50k tokens/s (a Rust data plane on several threads); nothing on this machine produces that much today. Skynet (port 9090) runs the old relay until the user copies this one there; it needs `uv sync` for aiohttp and orjson. One loose end: run the C++ prototype once (`g++ -O2 -std=c++20 -o cppproxy/proxy cppproxy/proxy.cpp`, `PORT=4499 taskset -c 5 cppproxy/proxy &`, `./run.sh cpp 4499 64 256 512 1024`) to fill in its row. It only matters for the record.
+**Left:** nothing. Phase 3 only to go past one core's ~40–50k tokens/s (a Rust data plane on several threads); nothing on this machine produces that much today. Skynet (port 9090) runs the old relay until the user copies this one there; it needs `uv sync` for aiohttp and orjson. One loose end: run the C++ prototype once (`g++ -O2 -std=c++20 -o cppproxy/proxy cppproxy/proxy.cpp`, `PORT=4499 taskset -c 5 cppproxy/proxy &`, `./run.sh cpp 4499 64 256 512 1024`) to fill in its row. It only matters for the record.
 
 **How to measure any change:** from `services/relay/scripts/bench/`, run `./down.sh; MAXC=4096 ./up.sh; ./run.sh <label> 4199 64 256 512 1024`. The relay runs pinned to core 2 (`RCPU=2,3` gives it two). Compare `cpu_ms_per_stream`, `ttft_p99`, `gap_p99` and `err` with `results.txt`. Never point it at port 4000: it uses its own scratch database and no `GAIFA_URL`, so it takes no GPU leases. The numbers move with whatever else the machine is doing; compare runs from the same hour.
 
@@ -87,7 +89,7 @@ CPU is only half of "lag". The gate is one FIFO of 256 for everything, with no p
 - [x] 6.2 Room for 10,000: `queue_limit` 2048 → 10240; `--backlog 16384` in every launcher (the kernel caps it at `net.core.somaxconn`: raising that is the user's `sudo sysctl`, in the relay's deployment doc).
 - [x] 6.3 What a 10,000-request burst costs, profiled and cut: the log queue woke its writer thread per record and handed it the GIL (30 % of the loop) → a deque it polls; aiohttp's `trust_env` read `~/.netrc` and looked up proxies in worker threads on every request → proxies read once per host, no netrc, no cookie jar (a proxy must not carry cookies between clients anyway); FastAPI's per-request routing for `/v1` (~15 %) → `V1Shortcut` (this is 2.2, done the safe way: the same `StreamingResponse`, so a client leaving still stops the upstream); a pooled connection the server had just closed → idle connections dropped after 4 s, one retry on `ServerDisconnectedError`; the Requests view sorted every in-flight row per poll → the newest `limit` only. Intake: 5.6 → 0.87 ms per request.
 - [x] 6.4 Check: the harness at 10,000 (table above), old against new head to head on the same core while the machine was busy (new equal or better in every pair), relay tests 284, `test_logging_queue.py`, the cookie test.
-- [ ] 6.5 The user's: `sudo sysctl -w net.core.somaxconn=16384` (and the `/etc/sysctl.d/` line) so a 10,000-connection burst isn't dropped by the kernel; then a rerun of the 10,000 runs.
+- [x] 6.5 The user's: `sudo sysctl -w net.core.somaxconn=16384` (and the `/etc/sysctl.d/` line) so a 10,000-connection burst isn't dropped by the kernel; then a rerun of the 10,000 runs. Done 2026-12-13 (`/etc/sysctl.d/90-relay.conf`); the installed relay listens with a 16384 queue. Rerun on a quiet machine: both 10,000 of 10,000, no listen-queue overflows (table above).
 
 ### Phase 5: live dashboards (asked for 2026-12-13)
 The dashboards polled `/admin/stats/live` every 2–3 s, so "live" concurrency was seconds old and jumped. It has to stay off the hot path.

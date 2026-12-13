@@ -32,7 +32,7 @@ from . import links
 from .docs import describe as describe_docs
 from . import prompts
 from .hubapi import HubAPI
-from .llm import LLM, THREAD
+from .llm import BACKGROUND, LLM, THREAD, unwatched
 from .store import Store, mode_of, new_id
 from .tools import LOCAL_NAMES, ToolSet
 
@@ -769,6 +769,7 @@ class Agent(Compaction, Queueing, Prompting):
 
     async def _title(self, tid: str, text: str) -> None:
         token = THREAD.set(tid)          # part of the chat: its lease, and a cloud model may answer it
+        bg_token = BACKGROUND.set(unwatched((self.store.thread(tid) or {}).get("settings")))
         try:
             model = (self.store.thread(tid) or {}).get("model") or self.cfg.model
             r = await asyncio.wait_for(self.llm.chat(model, prompts.title_messages(text)), timeout=120)
@@ -779,6 +780,7 @@ class Agent(Compaction, Queueing, Prompting):
         except Exception:  # noqa: BLE001 - the heuristic title stays
             pass
         finally:
+            BACKGROUND.reset(bg_token)
             THREAD.reset(token)
 
 

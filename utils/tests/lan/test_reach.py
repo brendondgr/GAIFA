@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import socket
 from types import SimpleNamespace
 
 import httpx
@@ -10,7 +11,7 @@ import pytest
 
 from utils import doctor
 from utils.config import LanCfg
-from utils.lan import Lan, reach
+from utils.lan import Lan, addresses, reach
 from utils.lan.tailscale import Tailnet
 
 NAME = "box.tail1234.ts.net"
@@ -88,6 +89,8 @@ async def app(make_app, monkeypatch):
     app = make_app(port=7000, extra_hosts=())
     async with app.router.lifespan_context(app):
         lan = app.state.hub.lan
+        # This machine's LAN address in the test, not whatever the real Wi-Fi lease is today.
+        lan._fixed = addresses.interfaces({"wlp194s0": [(socket.AF_INET, "192.168.1.19", "255.255.255.0")]})
         lan.tailnet = READY
         lan.reconfigure(LanCfg(enabled=True, tailscale=True))
         lan.listening = lan.https_listening = True

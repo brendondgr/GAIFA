@@ -47,13 +47,29 @@ class GpuWait:
 
 
 GPU_WAIT: ContextVar[GpuWait | None] = ContextVar("gaifa_gpu_wait", default=None)
+# A chat nobody is watching (`unwatched`): the relay serves its calls after watched chats'.
+BACKGROUND: ContextVar[bool] = ContextVar("gaifa_background", default=False)
+
+
+def unwatched(settings: dict[str, Any] | None) -> bool:
+    """Chats no one is waiting on as they run: evals' dry runs, the learner's runs, scheduled runs. When
+    they and a chat you're in want the same model server, the relay answers yours first (its plan
+    relay-performance 4.2). Sub-agents follow their settings: a sub-agent of a chat you're in isn't one."""
+    s = settings or {}
+    return bool(s.get("dry_run") or s.get("harness") is not None or s.get("unattended") or s.get("task"))
 
 
 def _headers() -> dict[str, str]:
     """A call that belongs to a chat names it (the GPU lease) and says it's a chat: the relay lets only
-    chats reach a cloud model (plan llm-servers 2.1). Background work (summaries, the learner) sets no thread."""
+    chats reach a cloud model (plan llm-servers 2.1). Background work (summaries, the learner) sets no thread.
+    A chat nobody is watching says so too (`X-GAIFA-Priority: background`), and still reaches cloud models."""
     tid = THREAD.get()
-    return {"X-GAIFA-Thread": tid, "X-GAIFA-Purpose": "chat"} if tid else {}
+    if not tid:
+        return {}
+    h = {"X-GAIFA-Thread": tid, "X-GAIFA-Purpose": "chat"}
+    if BACKGROUND.get():
+        h["X-GAIFA-Priority"] = "background"
+    return h
 
 
 def for_model(messages: list[dict[str, Any]], model: str) -> list[dict[str, Any]]:

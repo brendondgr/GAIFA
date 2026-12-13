@@ -48,11 +48,33 @@ def test_the_purpose_header_follows_the_thread():
         THREAD.reset(token)
 
 
+def test_unwatched_chats_ask_for_the_background():
+    from agent.llm import BACKGROUND, unwatched
+    assert unwatched({"dry_run": True}) and unwatched({"harness": 3}) and unwatched({"unattended": True})
+    assert not unwatched({}) and not unwatched(None) and not unwatched({"spawn": {"parent": "t_0"}})
+    token, bg = THREAD.set("t_1"), BACKGROUND.set(True)
+    try:
+        assert _headers() == {"X-GAIFA-Thread": "t_1", "X-GAIFA-Purpose": "chat",
+                              "X-GAIFA-Priority": "background"}   # still a chat: cloud models answer it
+    finally:
+        BACKGROUND.reset(bg)
+        THREAD.reset(token)
+
+
+async def test_a_dry_run_chats_calls_say_background(env):
+    env.model.queue({"text": "Hello."})
+    tid = await env.thread(settings={"dry_run": True})
+    await env.send(tid, "hi there")
+    turn = [h for h in env.model.headers if h.get("x-gaifa-thread") == tid]
+    assert turn and all(h.get("x-gaifa-priority") == "background" for h in turn)
+
+
 async def test_chat_turns_and_titles_say_chat(env):
     env.model.queue({"text": "Hello."})
     tid = await env.thread()
     await env.send(tid, "hi there, a long enough first message to title")
     assert env.model.headers and all(h.get("x-gaifa-purpose") == "chat" and h.get("x-gaifa-thread") == tid for h in env.model.headers)
+    assert not any("x-gaifa-priority" in h for h in env.model.headers)   # a chat you're in goes first
 
 
 async def test_a_cloud_chats_summary_uses_the_local_model(env):

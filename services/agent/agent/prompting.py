@@ -11,7 +11,7 @@ from typing import Any
 
 from . import context as ctx
 from . import gpuwait, prompts
-from .llm import GPU_WAIT, THREAD, GpuWait, LLMError, Reply
+from .llm import BACKGROUND, GPU_WAIT, THREAD, GpuWait, LLMError, Reply, unwatched
 from .store import mode_of, new_id
 from .tools import ToolSet
 
@@ -168,6 +168,7 @@ class Prompting:
     async def _model(self, tid: str, tools: ToolSet, model: str, wrap_up: bool | str = False) -> tuple[Reply, str]:
         """One model call (`_call_model`), with the chat named on its GPU lease and its wait shown (plan 31.4)."""
         token, waiting = THREAD.set(tid), GpuWait()
+        bg_token = BACKGROUND.set(unwatched(thread_settings(self.store, tid)))   # the relay's priority (4.2)
         wait_token = GPU_WAIT.set(waiting)          # the model client's stall limit skips the GPU wait
         client = getattr(self.hub, "client", None)
         watcher = asyncio.create_task(gpuwait.watch(client, tid, lambda p: self.transient(tid, "gpu_wait", p),
@@ -179,6 +180,7 @@ class Prompting:
                 watcher.cancel()
                 await asyncio.gather(watcher, return_exceptions=True)
             GPU_WAIT.reset(wait_token)
+            BACKGROUND.reset(bg_token)
             THREAD.reset(token)
 
     async def _call_model(self, tid: str, tools: ToolSet, model: str, wrap_up: bool | str = False) -> tuple[Reply, str]:

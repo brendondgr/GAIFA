@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from . import context as ctx
 from . import prompts
-from .llm import THREAD
+from .llm import BACKGROUND, THREAD, unwatched
 from .tools import ToolSet
 
 
@@ -43,9 +43,11 @@ class Compaction:
         prompt = [{"role": "system", "content": "You summarize chats." + (f"\nEarlier summary:\n{old_summary}" if old_summary else "")},
                   *msgs, {"role": "user", "content": prompts.SUMMARY_PROMPT}]
         token = THREAD.set(tid)          # part of the chat (plan llm-servers 2.1)
+        bg_token = BACKGROUND.set(unwatched((self.store.thread(tid) or {}).get("settings")))
         try:
             reply = await self.llm.chat(model, prompt)
         finally:
+            BACKGROUND.reset(bg_token)
             THREAD.reset(token)
         outs = prompts.outputs_table(ctx.model_outputs(events))
         summary = reply.text.strip() + (f"\n\nOutputs so far:\n{outs}" if outs else "")

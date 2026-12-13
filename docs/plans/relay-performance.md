@@ -1,6 +1,6 @@
 # Plan: a relay that stays fast under load, on one or two cores
 
-**Asked for:** 2026-12-13 · **Status:** Phases 1, 2 and 5 built (2026-12-13; relay `2253286`); Phase 3 not needed for now; Phase 4 open
+**Asked for:** 2026-12-13 · **Status:** Phases 1, 2, 4, 5 and 6 built (2026-12-13); Phase 3 (Rust) not built: only past one core's token rate (§ Phase 6)
 
 ## 1. Introduction
 
@@ -24,6 +24,17 @@ The C++ proxy (hand-written epoll, no libraries: `scripts/bench/cppproxy/proxy.c
 
 **Where the relay's CPU goes** (py-spy at 256 streams, after the first fixes): httpx/httpcore/h11 plus their anyio layer ≈ 43 %, the event loop ≈ 35 %, Starlette/FastAPI ≈ 6 %, relay's own code ≈ 5 %. Before the fixes, Starlette's `BaseHTTPMiddleware` (`@app.middleware("http")` for CORS) re-streamed every chunk through an anyio memory channel and was the largest single cost per chunk. The gate, SQLite, telemetry and logging are already off the hot path (the earlier hardening holds).
 
+**10,000 at once (Phase 6, one core, the same 64 KB prompts):**
+
+| Run | Completed | First token p50 / p99 | Relay CPU per stream |
+|---|---|---|---|
+| Full rate: 300 tokens at 50/s each (500,000 tokens/s in all) | 10,000 of 10,000 on a quiet run; 9,807–8,923 when the kernel's listen queue overflowed | 29 s / 74–91 s | 7–8 ms |
+| Realistic: 24 tokens at 4/s each (40,000 tokens/s in all) | 10,000 of 10,000; 9,783–9,795 with listen-queue drops | 10–12 s / 22 s | 2.2 ms |
+| No proxy, realistic | 10,000 | 0.8 s / 1.4 s | – |
+| Intake alone: 4,000 requests, 2 tokens each | 4,000 | before Phase 6: 26 s / 29 s; after: 2.0 s / 3.9 s | 5.6 → 0.87 ms |
+
+Every failure at 10,000 was a connection the kernel dropped before relay could accept it (43,383 listen-queue overflows in one run; relay recorded every request it got as answered): `net.core.somaxconn` caps the backlog at 4,096. The full-rate run is CPU-bound by design: one Python core forwards ~40–50k tokens/s, a tenth of what that test sends. The Rust prototype stalled at 10,000 (no timeouts or limits; 2.6 ms per stream at 2,048).
+
 **After Phase 2** (py-spy at 512 streams): aiohttp ≈ 30 %, Starlette's streaming response and middleware ≈ 35 %, the event loop ≈ 33 %, relay's own code ≈ 0.3 %. What is left is the ASGI stack, and it's within ~1–2 ms per stream of the lean aiohttp prototype.
 
 **Conclusion.** The bottleneck is the per-chunk cost of the Python HTTP stack, not queueing logic. The order below fixes the cheap things first and keeps the relay's features (adapters, translated cloud protocols, telemetry, dashboard) in Python. Only the byte-shovelling hot path moves to Rust, and only if Phase 2 isn't enough.
@@ -36,7 +47,9 @@ The C++ proxy (hand-written epoll, no libraries: `scripts/bench/cppproxy/proxy.c
 - Phase 5: live dashboards. `GET /admin/stats/live/stream` (`app/services/live_feed.py`) pushes the concurrency at most every 250 ms; the relay's dashboard (`hooks/useLive.ts`) and GAIFA's relay page (a new live concurrency chart) follow it. Checked in the browser under 512 and 400 streams; a relay with a stream open stops in 0.15 s.
 - The installed relay was restarted with all of it (`gaifa rescan` first: the hub had cached the old `service.toml` command).
 
-**Left:** Phase 4 (fairness) is independent and is the next thing that helps a chat behind an eval. Phase 3 only if 6–7 ms per stream on one core turns out not to be enough. Skynet (port 9090) runs the old relay until the user copies this one there; it needs `uv sync` for aiohttp and orjson. One loose end: run the C++ prototype once (`g++ -O2 -std=c++20 -o cppproxy/proxy cppproxy/proxy.cpp`, `PORT=4499 taskset -c 5 cppproxy/proxy &`, `./run.sh cpp 4499 64 256 512 1024`) to fill in its row. It only matters for the record.
+**Then (same day):** Phase 4 (chats first: priority classes, per-endpoint limits, busy endpoints' probes) and Phase 6 (10,000 at once) built; see their steps.
+
+**Left:** 6.5 (raise `somaxconn`, the user's). Phase 3 only to go past one core's ~40–50k tokens/s (a Rust data plane on several threads); nothing on this machine produces that much today. Skynet (port 9090) runs the old relay until the user copies this one there; it needs `uv sync` for aiohttp and orjson. One loose end: run the C++ prototype once (`g++ -O2 -std=c++20 -o cppproxy/proxy cppproxy/proxy.cpp`, `PORT=4499 taskset -c 5 cppproxy/proxy &`, `./run.sh cpp 4499 64 256 512 1024`) to fill in its row. It only matters for the record.
 
 **How to measure any change:** from `services/relay/scripts/bench/`, run `./down.sh; MAXC=4096 ./up.sh; ./run.sh <label> 4199 64 256 512 1024`. The relay runs pinned to core 2 (`RCPU=2,3` gives it two). Compare `cpu_ms_per_stream`, `ttft_p99`, `gap_p99` and `err` with `results.txt`. Never point it at port 4000: it uses its own scratch database and no `GAIFA_URL`, so it takes no GPU leases. The numbers move with whatever else the machine is doing; compare runs from the same hour.
 
@@ -52,7 +65,7 @@ The C++ proxy (hand-written epoll, no libraries: `scripts/bench/cppproxy/proxy.c
 
 ### Phase 2: replace httpx on the passthrough hot path (still Python)
 - [x] 2.1 The `openai` passthrough adapter (`adapters/passthrough.py`) and `_stream_response`/`_buffered_response` use an `aiohttp.ClientSession` (C parser, native asyncio, no anyio layer, no per-chunk `fail_after`). Probes and the provider-SDK adapters (anthropic, gemini, OpenCode) stay on httpx. Keep the error classification (`classify_httpx_error` → an aiohttp twin), so that `PoolTimeout` → `UpstreamSaturated` and relay's own saturation never marks an endpoint failed (relay CLAUDE.md). Built as `upstream.py`: a semaphore of `pool_connections` with `pool_timeout` is the twin of `PoolTimeout`. Tests keep httpx against the in-process fakes; `test_upstream_aiohttp.py` runs the aiohttp path against a real server (stream, buffered, 5xx, refused, saturation, a client leaving mid-stream).
-- [x] 2.2 Optionally serve `/v1/*` from a small raw ASGI route instead of FastAPI's request/response classes, which do per-request work the hot path doesn't need. **Not done, on purpose:** after 2.1 it would save ~1–2 ms per stream at most, and uvicorn speaks ASGI 2.3, so the per-response disconnect listener Starlette runs has to stay (without it a chat the user stops keeps generating upstream). Revisit with Phase 3.
+- [x] 2.2 Optionally serve `/v1/*` from a small raw ASGI route instead of FastAPI's request/response classes, which do per-request work the hot path doesn't need. Done in 6.3 as `V1Shortcut`, keeping Starlette's responses. First left out because after 2.1 it would save ~1–2 ms per stream at most, and uvicorn speaks ASGI 2.3, so the per-response disconnect listener Starlette runs has to stay (without it a chat the user stops keeps generating upstream). Revisit with Phase 3.
 - [x] 2.3 Check: harness target about 5–7 ms per stream on one core, and 512 streams with no errors. Then `test_load.py`, `scripts/stress.sh`, and a real chat through the installed relay. 6.2–7.3 ms; 512 and 1,024 streams with 0 errors; all passed (§2).
 
 ### Phase 3 (only if Phase 2 isn't enough): a Rust data plane in front
@@ -64,9 +77,17 @@ The C++ proxy (hand-written epoll, no libraries: `scripts/bench/cppproxy/proxy.c
 
 ### Phase 4: fairness, so a chat isn't stuck behind an eval
 CPU is only half of "lag". The gate is one FIFO of 256 for everything, with no per-upstream limit, so 200 eval requests to skynet sit in front of the user's chat.
-- [ ] 4.1 A per-endpoint concurrency limit (skynet takes 16–32 well; more only queues inside it, and its probes time out: 194 probe ReadTimeouts in today's log).
-- [ ] 4.2 Priority classes from a header the agent already sends (`X-GAIFA-Purpose: chat` first; evals, learner, judge and background later), as a priority queue in the gate.
-- [ ] 4.3 Probes to a saturated endpoint: a longer timeout, or count a reply on a live stream as health, so a busy skynet isn't marked failed.
+- [x] 4.1 A per-endpoint concurrency limit (skynet takes 16–32 well; more only queues inside it, and its probes time out: 194 probe ReadTimeouts in today's log). An endpoint's `max_concurrency` (column, API, the dashboard's form, GAIFA's page) gets its own `AdmissionGate`, taken once the endpoint is chosen, held for the whole reply, given back when an attempt fails over; full means wait in relay, then `429`, never `report_failure`. The live feed carries each limited endpoint's `[active, waiting, limit]` (the dashboard's By endpoint rows).
+- [x] 4.2 Priority classes from a header the agent already sends (`X-GAIFA-Purpose: chat` first; evals, learner, judge and background later), as a priority queue in the gate. The agent marks every chat `chat` (eval chats too, and that header unlocks cloud models), so a second header carries it: `X-GAIFA-Priority: background` for chats nobody watches (`llm.unwatched`: dry runs, the learner's runs, scheduled runs). The gate is a heap by (priority, arrival); a freed slot goes straight to the best waiter, and nothing takes the fast path while anyone waits.
+- [x] 4.3 Probes to a saturated endpoint: a longer timeout, or count a reply on a live stream as health, so a busy skynet isn't marked failed. A live request's first byte marks the endpoint answering (`Router.note_alive`, once per request); a probe that fails within a probe interval of that isn't counted. Tests: `test_fairness.py` (8).
+
+### Phase 6: 10,000 at once (asked for 2026-12-13)
+"Make it handle up to 10,000; I want to see the performance."
+- [x] 6.1 Open files: a systemd service starts with a soft limit of 1,024, about 500 streams (two sockets each); relay raises its own to the hard limit at start (`main._raise_fd_limit`, logged as `open_files`).
+- [x] 6.2 Room for 10,000: `queue_limit` 2048 → 10240; `--backlog 16384` in every launcher (the kernel caps it at `net.core.somaxconn`: raising that is the user's `sudo sysctl`, in the relay's deployment doc).
+- [x] 6.3 What a 10,000-request burst costs, profiled and cut: the log queue woke its writer thread per record and handed it the GIL (30 % of the loop) → a deque it polls; aiohttp's `trust_env` read `~/.netrc` and looked up proxies in worker threads on every request → proxies read once per host, no netrc, no cookie jar (a proxy must not carry cookies between clients anyway); FastAPI's per-request routing for `/v1` (~15 %) → `V1Shortcut` (this is 2.2, done the safe way: the same `StreamingResponse`, so a client leaving still stops the upstream); a pooled connection the server had just closed → idle connections dropped after 4 s, one retry on `ServerDisconnectedError`; the Requests view sorted every in-flight row per poll → the newest `limit` only. Intake: 5.6 → 0.87 ms per request.
+- [x] 6.4 Check: the harness at 10,000 (table above), old against new head to head on the same core while the machine was busy (new equal or better in every pair), relay tests 284, `test_logging_queue.py`, the cookie test.
+- [ ] 6.5 The user's: `sudo sysctl -w net.core.somaxconn=16384` (and the `/etc/sysctl.d/` line) so a 10,000-connection burst isn't dropped by the kernel; then a rerun of the 10,000 runs.
 
 ### Phase 5: live dashboards (asked for 2026-12-13)
 The dashboards polled `/admin/stats/live` every 2–3 s, so "live" concurrency was seconds old and jumped. It has to stay off the hot path.

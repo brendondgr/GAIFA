@@ -34,7 +34,9 @@ export function useData(load, deps, every = 0) {
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', tick); tok.current++; };
   }, [run, every]);
-  return { ...st, retry: () => { set(s => ({ ...s, state: 'loading' })); run(); } };
+  // `reload`: fetch again and swap the answer in, keeping what is shown meanwhile (live refreshes;
+  // a range change still goes through `loading`). `retry` shows the loading frame.
+  return { ...st, reload: run, retry: () => { set(s => ({ ...s, state: 'loading' })); run(); } };
 }
 export const pollFor = range => (range === '1h' ? 15000 : range === '6h' ? 30000 : 60000);
 export const chartState = d => ({ state: d.state === 'ok' ? 'ok' : d.state, error: d.error, onRetry: d.retry });

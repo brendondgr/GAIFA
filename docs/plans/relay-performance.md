@@ -1,6 +1,6 @@
 # Plan: a relay that stays fast under load, on one or two cores
 
-**Asked for:** 2026-12-13 · **Status:** Done (2026-12-13): Phases 1, 2, 4, 5 and 6; 10,000 streams at once on one core without an error. Phase 3 (Rust) not built: only past one core's token rate (§ Phase 6)
+**Asked for:** 2026-12-13 · **Status:** Done (2026-12-13): Phases 1, 2, 4, 5, 6 and 7; 10,000 streams at once on one core without an error, and dashboards that follow it. Phase 3 (Rust) not built: only past one core's token rate (§ Phase 6)
 
 ## 1. Introduction
 
@@ -90,6 +90,16 @@ CPU is only half of "lag". The gate is one FIFO of 256 for everything, with no p
 - [x] 6.3 What a 10,000-request burst costs, profiled and cut: the log queue woke its writer thread per record and handed it the GIL (30 % of the loop) → a deque it polls; aiohttp's `trust_env` read `~/.netrc` and looked up proxies in worker threads on every request → proxies read once per host, no netrc, no cookie jar (a proxy must not carry cookies between clients anyway); FastAPI's per-request routing for `/v1` (~15 %) → `V1Shortcut` (this is 2.2, done the safe way: the same `StreamingResponse`, so a client leaving still stops the upstream); a pooled connection the server had just closed → idle connections dropped after 4 s, one retry on `ServerDisconnectedError`; the Requests view sorted every in-flight row per poll → the newest `limit` only. Intake: 5.6 → 0.87 ms per request.
 - [x] 6.4 Check: the harness at 10,000 (table above), old against new head to head on the same core while the machine was busy (new equal or better in every pair), relay tests 284, `test_logging_queue.py`, the cookie test.
 - [x] 6.5 The user's: `sudo sysctl -w net.core.somaxconn=16384` (and the `/etc/sysctl.d/` line) so a 10,000-connection burst isn't dropped by the kernel; then a rerun of the 10,000 runs. Done 2026-12-13 (`/etc/sysctl.d/90-relay.conf`); the installed relay listens with a 16384 queue. Rerun on a quiet machine: both 10,000 of 10,000, no listen-queue overflows (table above).
+
+### Phase 7: a dashboard that keeps up (asked for 2026-12-13)
+"Concurrency doesn't update very fast; tokens per day, by hour and volume should go up as things happen; switching 1H / 24H / 30D lags and freezes, and while it loads it should be clear that what's shown isn't the final picture."
+Measured first, on a scratch relay with a heavy month (571,560 rows): every stats query answers in under 60 ms (100 ms with 2,000 chats streaming) and the page never blocked (no long tasks). The trouble was the page:
+- [x] 7.1 The live feed carries what the telemetry writer has committed (`written`: requests, errors, tokens in and out) and looks every 100 ms (was 250). `written` moves only once rows and rollups are on disk, so a re-read then always finds them.
+- [x] 7.2 Range switches: a chart dims and shows a spinner with "Loading <range>…" until the new range answers (the KPI tiles and the By endpoint list dim too), "refresh failed" when one fails; an answer for a range already left is dropped (`useStats`; `usePoll` had the race too: a slow 30D answer could overwrite 1H). A new range redraws from scratch; live refreshes merge, so a zoom stays.
+- [x] 7.3 The charts follow the data (`hooks/useStats.ts`): re-read when `written` moves, at most every 1 s (1H) to 5 s (1Y), a safety net every 15–60 s, nothing while hidden. The KPI tiles add what was written since their last read. Idle, 4 requests in 12 s (was ~24); under waves of chats, the tiles and charts moved with each wave.
+- [x] 7.4 Concurrency (`LiveConcurrency.tsx`): a 1-minute view from every pushed update and the 5-minute view from the relay's series; the window follows the clock 5× a second; the y-axis fits what is in flight (a few chats against a limit of 256 had been a flat line on the floor) and the limit line shows near it. The x-axis counts back from now at fixed steps (−60s … now, −5m … now), with the clock time in the tooltip: clock labels overlapped in the 1-minute view (the user's report) and slid as the window moved.
+- [x] 7.5 GAIFA's relay page: its charts loaded once per window and its tiles every 30 s; now both re-read quietly when `written` moves (at most every 2 s; the hub's `chartCard` gained `.reload()`), the tiles dim while a window loads. Checked on the installed hub.
+- [x] 7.6 The built dashboard is served with `Cache-Control: no-cache` (the page) and `immutable` (hashed assets): a browser kept running the previous build after an update.
 
 ### Phase 5: live dashboards (asked for 2026-12-13)
 The dashboards polled `/admin/stats/live` every 2–3 s, so "live" concurrency was seconds old and jumped. It has to stay off the hot path.

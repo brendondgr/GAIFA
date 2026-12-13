@@ -24,11 +24,12 @@ export function mountReact(el, element) {
   return { render: e => root.render(e), unmount: () => setTimeout(() => root.unmount(), 0) };
 }
 
-function ChartCard({ title, ranges, def, load, draw, every = 0, height = 150, extra, deps = [] }) {
+function ChartCard({ title, ranges, def, load, draw, every = 0, height = 150, extra, deps = [], tick = 0 }) {
   const React = R();
   const [range, setRange] = React.useState(def || (ranges && ranges[0]) || null);
   const [table, setTable] = React.useState(false);
   const d = useData(() => load(range), [range, ...deps], every);
+  React.useEffect(() => { if (tick) d.reload(); }, [tick]);  // eslint-disable-line react-hooks/exhaustive-deps
   const body = d.state === 'ok'
     ? draw(d.data, { table, height, range, label: title })
     : h(Frame, { ...chartState(d), height });
@@ -36,13 +37,15 @@ function ChartCard({ title, ranges, def, load, draw, every = 0, height = 150, ex
 }
 
 /** chartCard({ title, ranges?, def?, load(range) → Promise<data>, draw(data, {table, height, range, label}) → React element,
- *  every? (poll ms), height?, deps? }) → a DOM element with .unmount() and .refresh(). */
+ *  every? (poll ms), height?, deps? }) → a DOM element with .unmount(), .refresh() (load again, showing the loading
+ *  frame: what you show changed) and .reload() (load again quietly, keeping the chart until the answer: live data). */
 export function chartCard(o) {
   const el = document.createElement('div');
   el.style.minWidth = '0';
-  let n = 0;
+  let n = 0, t = 0;
   const m = mountReact(el, h(ChartCard, { ...o, deps: [0] }));
-  el.refresh = () => m.render(h(ChartCard, { ...o, deps: [++n] }));
+  el.refresh = () => m.render(h(ChartCard, { ...o, deps: [++n], tick: t }));
+  el.reload = () => m.render(h(ChartCard, { ...o, deps: [n], tick: ++t }));
   el.unmount = m.unmount;
   return el;
 }

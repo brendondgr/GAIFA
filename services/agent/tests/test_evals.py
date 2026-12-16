@@ -240,6 +240,30 @@ def test_outputs_of_a_run_and_the_hub_behind_the_proxy():
     assert cleanup.output_ids(evs) == ["a1", "b2"]
 
 
+async def test_a_run_never_deletes_what_was_there_before_it():
+    """2026-12-15: an eval's `music_list_songs` named the songs already made, and the cleanup deleted them for good."""
+    from evals import cleanup
+
+    created, gone = {"mine": 50.0, "made": 101.0, "listed": 102.0}, []
+
+    def hub(req: httpx.Request) -> httpx.Response:
+        oid = req.url.path.rsplit("/", 1)[1]
+        if req.method == "DELETE":
+            gone.append(oid)
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json={"created_ts": created[oid]}) if oid in created else httpx.Response(404, json={})
+
+    def result(name, *ids):
+        return {"type": "tool_result", "ts": 103.0, "payload": {"name": name, "outputs": [{"output_id": i} for i in ids]}}
+
+    evs = [{"type": "user", "ts": 100.4, "payload": {}}, result("music_list_songs", "mine", "listed"), result("music_make_song", "made", "mine", "unknown")]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(hub), base_url="http://hub") as c:
+        await cleanup.forget(c, c, [], evs)
+        assert gone == ["made"]
+        await cleanup.forget(c, c, [], [{**e, "ts": None} for e in evs])
+        assert gone == ["made"]                  # no times: nothing is deleted
+
+
 async def test_a_task_that_cant_run_here_is_skipped_not_failed(env):
     """Overnight 2026-10-21: tasks whose tools or workflows aren't offered (models removed) are skipped
     and kept out of the pass rates."""

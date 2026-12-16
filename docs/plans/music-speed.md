@@ -17,7 +17,7 @@ Make the `music` mod's songs as quickly as this machine can: the user's goal was
 - [x] **5 Theories** (Theorizer, 4 theories from 21 sources), and tests of the ones that were cheap to test.
 - [x] **6 Continue older songs.** The engine continues a song only with the language model that wrote it, so the mod loads that one for a retake (`Songs._written_with`). A retake without a seed always failed: fixed.
 - [x] **7 Progress and time left** for a song rendered in one pass (`Songs._estimate_whole`).
-- [ ] **8 By ear:** the same song with 16 and with 10 runs of the sound model. *The user's.*
+- [x] **8 By ear:** the same song with 16 and with 10 runs of the sound model. The user listened on 2026-12-16: "pretty much the same", so 10 stays the default.
 
 ## Tried and left out
 | Idea | What happened |

@@ -23,7 +23,7 @@ Each row is one song, and heat moves them by 10 to 20 s. On a cool chip the soun
 | Sound model, one run of 768 frames: the delta rule in chunks of 128 with the triangular systems solved by products, the 4-tap filter as shifted multiplications | 510 ms | 368 ms | 42 dB below the signal |
 | Decoder, one chunk: the 7x7 output layer as one product and shifted sums, each deconvolution as 3x3 convolutions | 0.86 s | 0.44 s | 58 dB below |
 
-**Fewer runs of the sound model.** Distance from a converged solution on one window of four songs: 16 runs 25 to 28 dB, 10 runs 20 to 23 dB, and ACE Music's own quick preset (`euler16`) 19 dB. Speech recognition follows the words about as well: word error 0.57 (8 bits, 16 runs), 0.35 (4 bits, 16), 0.41 and 0.65 (4 bits, 10; two songs). That measure is noisy on singing. Nobody has compared them by ear yet. `MUSIC_STEPS=15` brings 16 back, for about 18 s a song.
+**Fewer runs of the sound model.** Distance from a converged solution on one window of four songs: 16 runs 25 to 28 dB, 10 runs 20 to 23 dB, and ACE Music's own quick preset (`euler16`) 19 dB. Speech recognition follows the words about as well: word error 0.57 (8 bits, 16 runs), 0.35 (4 bits, 16), 0.41 and 0.65 (4 bits, 10; two songs). That measure is noisy on singing. By ear, the user found one song at 16 and at 10 "pretty much the same" (2026-12-16). `MUSIC_STEPS=15` brings 16 back, for about 18 s a song.
 
 **The lighter language model.** ACE Music's benchmark gives loop depth 1 a SongBench mean of 6.463 against 6.484, with slightly less exact words (phoneme error 0.093 against 0.084).
 

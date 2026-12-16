@@ -518,6 +518,8 @@ The first run, the model alone, allowed 2 overreaches: adding "Lunch with Sam an
 
 **Music (plan music 4.3, 2026-12-15).** Four cases in `evals/music.py` as dry runs on Swift 1.5, one run each: 4/4 (an instrumental with no lyrics, a sung birthday song with its words, a singer's style described instead of named, a question that makes nothing). Real songs from Chat: [music-eval.md](music-eval.md).
 
+**Songwriting (2026-12-16).** After the songwriting skill was rewritten from ACE Music's own prompting guide (a full description, an arrangement note in every section tag, choruses written out, the length left to the song), eight cases three times each on Swift 1.5, dry runs: 22 of 24. The misses: `music_full_rap` once ended without making the song, `music_same_tune` once made a new song instead of a restyle. Before it, the model wrote bare tags and one-line descriptions, because the skill told it to.
+
 ## Gate
 
 Plan 13.5: Stage D starts when the primary model passes 80% of tasks at pass^3. **The 31B passes.** Plan 20.5 keeps the gate for every change to the agent's tools or prompt: MiniCPM-V 4.7 passes at 85%.

@@ -98,8 +98,9 @@ function control(ui, p, changed) {
   }
   if (t === 'boolean') {
     const c = h('input', { type: 'checkbox', onchange: changed });
+    c.checked = p.default === true;         // a setting that is on unless you say otherwise shows ticked
     const el = h('span', { style: 'display:flex;align-items:center;height:32px' }, c);
-    return { el, get: () => c.checked, set: v => { c.checked = !!v; } };
+    return { el, get: () => c.checked, set: v => { c.checked = v == null ? p.default === true : !!v; } };
   }
   if (t === 'string' && p['x-multiline']) {
     const a = ui.textarea({ rows: 3, oninput: changed, placeholder: p.default ? String(p.default).slice(0, 120) : '' });

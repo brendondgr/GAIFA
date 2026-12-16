@@ -140,6 +140,7 @@ Work in `data/state/music-spike/` (gitignored). Nothing tracked changes but the 
 
 **Checks & deliverables — Phase 4**
 - [x] Live, in a real chat: ask for a song, see its lyrics on the card, hear it; three 3-minute songs by style in one message.
+- [x] The guide follows ACE Music's `docs/PROMPTING.md` (93 % of the tags in its 200 examples carry an arrangement note), a song picks its own length unless one is given (at most 5 minutes), and a setting that is on by default shows ticked on the card (2026-12-16).
 - [ ] In a chat: edit the lyrics on the card, then ask for a change that uses `retake_song`.
 - [ ] With the mod turned off, the agent says so and offers to turn it on.
 

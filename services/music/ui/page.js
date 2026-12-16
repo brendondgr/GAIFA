@@ -7,17 +7,17 @@ import { songPlayer, creditLink, errText, field as labelled } from './player.js'
 import { songsTab } from './songs.js';
 
 const EXAMPLES = [
-  { label: 'Lo-fi', description: 'Warm lo-fi hip hop instrumental, dusty drums, mellow electric piano, vinyl crackle, 78 BPM' },
-  { label: 'Indie folk', description: 'Bright indie folk, fingerpicked acoustic guitar, hand claps, warm female vocal, 104 BPM',
-    lyrics: '[Verse]\nBoats are coming home tonight\nEvery window holds a light\n\n[Chorus]\nHarbour lights, carry me in\nLet the quiet days begin' },
-  { label: 'Film score', description: 'Slow cinematic orchestral instrumental, low strings, solo cello, soft piano, hopeful ending' },
-  { label: 'Synth pop', description: 'Energetic synth pop, gated drums, shimmering arpeggios, clear male vocal, 120 BPM',
-    lyrics: '[Verse]\nNeon rain on the avenue\nEvery sign is spelling you\n\n[Chorus]\nStay a little longer\nMake the signal stronger' },
-  { label: 'K-pop Christmas', language: 'ko', description: 'K-pop Christmas song, sparkling synths, sleigh bells, punchy dance drums, layered girl group vocals, bright catchy chorus, joyful, 122 BPM',
-    lyrics: "[Verse]\n첫눈이 내려와 창문 위로\n반짝이는 불빛 우리 둘이\n\n[Chorus]\nRing ring, it's Christmas tonight\n내 맘에 별이 켜져\nRing ring, hold my hand tight\n하얀 거리를 달려" },
-  { label: 'Metal', description: 'Heavy metal, fast palm-muted distorted guitars, double bass drums, powerful gritty male vocal, epic and tongue-in-cheek, 160 BPM',
-    lyrics: '[Verse]\nStreetlight burning, midnight black\nFour paws marching down the track\n\n[Chorus]\nCat on the street!\nHear the thunder of his feet\nCat on the street!\nEvery dog bows in defeat' },
-  { label: 'Funk jazz', description: 'Funk jazz instrumental, slap bass groove, wah guitar, tight syncopated drums, Rhodes electric piano, punchy horn section, playful saxophone solo, no vocals, 108 BPM' },
+  { label: 'Lo-fi', description: 'Warm instrumental lo-fi hip hop: dusty, slightly swung drums, mellow electric piano chords and a round bass under soft vinyl crackle. Starts with piano alone, then the beat drops in. Calm, late-night mood, tape-warm mix, 78 BPM.' },
+  { label: 'Indie folk', description: 'Bright indie folk with a clear, warm female lead close in the mix. Fingerpicked acoustic guitar and hand claps carry the verse; upright bass, brushed drums and stacked harmonies lift the chorus. Hopeful and unhurried, 104 BPM.',
+    lyrics: '[Intro - Fingerpicked Acoustic Guitar]\n\n[Verse 1 - Warm Female Lead, Guitar and Hand Claps]\nBoats are coming home tonight\nEvery window holds a light\n\n[Chorus - Stacked Harmonies, Upright Bass, Brushed Drums]\nHarbour lights, carry me in\n(Carry me in)\nLet the quiet days begin' },
+  { label: 'Film score', description: 'Slow cinematic orchestral instrumental: low strings and a solo cello over soft piano, building through warm brass to a wide, hopeful ending that falls back to piano alone. Large hall sound.' },
+  { label: 'Synth pop', description: 'Energetic synth pop: gated drums, shimmering arpeggios and a driving synth bass, with a clear, confident male lead and wide harmonies on the hook. Neon-lit and restless, polished 80s-style production, 120 BPM.',
+    lyrics: '[Intro - Synth Arpeggio]\n\n[Verse 1 - Clear Male Lead, Synth Bass, Gated Drums]\nNeon rain on the avenue\nEvery sign is spelling you\n\n[Chorus - Wide Harmonies, Full Synths]\nStay a little longer\n(Stay a little longer)\nMake the signal stronger' },
+  { label: 'K-pop Christmas', language: 'ko', description: 'Polished K-pop girl group Christmas pop: sparkling synths and sleigh bells over punchy dance drums. Bright female lead, breathy in the verse and belted in the chorus, with layered group vocals on a catchy hook. Joyful, clean modern mix, 122 BPM.',
+    lyrics: "[Intro - Sleigh Bells, Sparkling Synths]\n\n[Verse 1 - Breathy Female Lead, Finger Snaps]\n첫눈이 내려와 창문 위로\n반짝이는 불빛 우리 둘이\n\n[Chorus - Belted Lead, Group Vocals, Full Drums]\nRing ring, it's Christmas tonight\n내 맘에 별이 켜져\nRing ring, hold my hand tight\n하얀 거리를 달려" },
+  { label: 'Metal', description: 'Heavy metal: fast palm-muted distorted guitars and double bass drums under a powerful, gritty male vocal, with gang shouts in the chorus. Epic and tongue-in-cheek, tight punchy mix, 160 BPM.',
+    lyrics: '[Intro - Distorted Guitar Riff, Double Kick]\n\n[Verse 1 - Gritty Male Lead, Palm-Muted Guitars]\nStreetlight burning, midnight black\nFour paws marching down the track\n\n[Chorus - Gang Vocals, Full Band]\nCat on the street!\nHear the thunder of his feet\nCat on the street!\nEvery dog bows in defeat\n\n[Guitar Solo - Fast Shredding Lead]' },
+  { label: 'Funk jazz', description: 'Funk jazz instrumental: slap bass groove, wah guitar and tight syncopated drums with Rhodes electric piano. Punchy horn stabs answer the theme and a playful saxophone takes the solo. Upbeat, warm live-room sound, 108 BPM.' },
 ];
 const LANGS = [['', 'From the lyrics'], ['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['it', 'Italian'], ['pt', 'Portuguese'], ['ja', 'Japanese'],
   ['ko', 'Korean'], ['zh', 'Chinese'], ['hi', 'Hindi'], ['ru', 'Russian'], ['pl', 'Polish'], ['nl', 'Dutch'], ['sv', 'Swedish'], ['tr', 'Turkish'], ['vi', 'Vietnamese'], ['uk', 'Ukrainian']];
@@ -36,10 +36,10 @@ export default {
 
 function createTab(el, ctx, cleanups) {
   const { ui } = ctx, h = ui.h;
-  const st = { sing: false, duration: 60, language: '', bpm: '', key: '', seed: '', score: true, more: false, ...store.get('music.create', {}) };
+  const st = { sing: false, duration: 60, auto: true, language: '', bpm: '', key: '', seed: '', score: true, more: false, ...store.get('music.create', {}) };
   const save = () => store.set('music.create', st);
 
-  const desc = ui.textarea({ rows: 3, placeholder: 'Genre, instruments, mood, voice, tempo…', value: store.get('music.description.draft', '') });
+  const desc = ui.textarea({ rows: 3, placeholder: 'Genre, voice, instruments, mood, how it builds, tempo…', value: store.get('music.description.draft', '') });
   desc.setAttribute('aria-label', 'Describe the song');
   const lyrics = ui.textarea({ rows: 9, placeholder: '[Verse]\n…\n\n[Chorus]\n…', value: store.get('music.lyrics.draft', '') });
   lyrics.setAttribute('aria-label', 'Lyrics');
@@ -64,11 +64,12 @@ function createTab(el, ctx, cleanups) {
 
   const dur = h('input', { type: 'range', min: '10', max: '300', step: '5', value: String(st.duration), style: 'width:100%', 'aria-label': 'Length' });
   const durOut = h('span', { style: `font-family:${MONO};font-size:12px;min-width:40px;text-align:right` });
-  const onDur = () => { st.duration = Number(dur.value); durOut.textContent = clock(st.duration); save(); about(); };
+  const onDur = () => { st.duration = Number(dur.value); dur.disabled = st.auto; dur.style.opacity = st.auto ? '.4' : '1'; durOut.textContent = st.auto ? 'auto' : clock(st.duration); save(); about(); };
+  const auto = h('input', { type: 'checkbox', checked: st.auto, onchange: () => { st.auto = auto.checked; onDur(); } });
   dur.addEventListener('input', onDur);
   const est = ui.text('', { muted: true });
   let speed = null;
-  const about = () => { const s = speed && st.duration * speed.music + (st.score ? speed.score : 0) + 8;
+  const about = () => { const s = speed && !st.auto && st.duration * speed.music + (st.score ? speed.score : 0) + 8;
     est.textContent = !s ? '' : s < 90 ? `About ${Math.round(s / 10) * 10} s to make on this computer` : `About ${Math.round(s / 60)} min to make on this computer`; };
 
   const lang = ui.select(LANGS.map(([value, label]) => ({ value, label })), { value: st.language, onchange: () => { st.language = lang.value; save(); } });
@@ -91,7 +92,7 @@ function createTab(el, ctx, cleanups) {
     if (desc.value.trim().length < 3) return ctx.toast('Describe the song first', 'info');
     if (length() > MAX) return ctx.toast(`The description and lyrics together must fit ${MAX} characters`, 'error');
     if (st.sing && !lyrics.value.trim()) return ctx.toast('Write some lyrics, or choose Instrumental', 'info');
-    const body = { description: desc.value.trim(), duration_s: st.duration, write_score: st.score, title: title.value.trim() };
+    const body = { description: desc.value.trim(), ...(st.auto ? {} : { duration_s: st.duration }), write_score: st.score, title: title.value.trim() };
     if (st.sing) { body.lyrics = lyrics.value.trim(); if (st.language) body.language = st.language; }
     if (st.bpm) body.bpm = Number(st.bpm);
     if (st.key) body.key = st.key;
@@ -131,7 +132,7 @@ function createTab(el, ctx, cleanups) {
   const form = panel(
     h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, kind, h('span', { style: 'flex:1' }), count),
     labelled(ui, 'Describe it', desc), words, labelled(ui, 'Title', title),
-    labelled(ui, 'Length', h('div', { style: 'display:flex;gap:8px;align-items:center' }, dur, durOut)), more,
+    labelled(ui, 'Length', h('div', { style: 'display:flex;gap:8px;align-items:center' }, dur, durOut, h('label', { style: 'display:flex;gap:6px;align-items:center;font-size:12px;white-space:nowrap' }, auto, 'Let the song decide'))), more,
     h('div', { style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' }, go, est));
   const samples = panel(header('Try one'), h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, ...EXAMPLES.map(x => ui.button(x.label, () => {
     desc.value = x.description; st.language = lang.value = x.language || ''; st.sing = !!x.lyrics; if (x.lyrics) lyrics.value = x.lyrics; kind.set(st.sing ? 'sing' : 'inst'); save(); fit();

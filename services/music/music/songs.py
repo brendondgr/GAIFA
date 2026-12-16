@@ -19,7 +19,7 @@ import httpx
 import numpy as np
 
 from . import config, outputs
-from .config import SAMPLE_RATE, Settings
+from .config import AUTO_MAX_SECONDS, SAMPLE_RATE, Settings
 from .engine import Engine
 from .gpu_slot import GpuCancelled, GpuSlot, Lease
 from .hub import MusicError
@@ -164,6 +164,8 @@ class Songs:
                              ("score", "score"), ("key_shift", "score_semitones")):
             if song.get(ours) not in (None, ""):
                 body[theirs] = song[ours]
+        if not song.get("duration_s") and song["kind"] == "song":
+            body["max_duration"] = AUTO_MAX_SECONDS       # the engine's plan picks the length
         if self.settings.sampler:
             body["sampler"] = self.settings.sampler
         if self.settings.steps:

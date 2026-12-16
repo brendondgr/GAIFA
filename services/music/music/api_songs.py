@@ -19,10 +19,10 @@ from .outputs import ffmpeg
 from .store import ACTIVE
 
 CHUNK = SAMPLE_RATE * 4 * 10        # 10 s of stereo 16-bit
-DESCRIBE = ("What it should sound like, in a sentence or two: genre, instruments, mood, voice and tempo "
-            "('Warm lo-fi hip hop, dusty drums, mellow electric piano, 78 BPM'). Describe a style; don't name a singer to imitate.")
-LYRICS = ("The words to sing, with section tags on their own lines: [Verse], [Chorus], [Bridge], [Outro]. Leave it out for an "
-          "instrumental. About 2 short lines per 10 seconds fit.")
+DESCRIBE = ("What a listener would hear, in a short paragraph (40 to 80 words): genre, the voice and how it sings, the main instruments, mood and "
+            "how it builds, production, tempo. Describe a style; don't name a singer to imitate.")
+LYRICS = ("The words to sing, in sections. Each starts with a tag and an arrangement note on its own line: [Verse 1 - Breathy Female Lead, Soft "
+          "Piano], [Chorus - Belted Lead, Stacked Harmonies, Full Band]. Write each chorus out; ad-libs in parentheses. Leave it out for an instrumental.")
 
 
 class SongOptions(BaseModel):
@@ -34,7 +34,7 @@ class SongOptions(BaseModel):
 class SongBody(SongOptions):
     description: str = Field(min_length=3, max_length=2000, description=DESCRIBE)
     lyrics: str = Field("", max_length=3500, description=LYRICS)
-    duration_s: int = Field(60, ge=5, le=MAX_SECONDS, description="The length to aim for, in seconds. A song can end sooner when its words run out, so give it enough of them.")
+    duration_s: int | None = Field(None, ge=5, le=MAX_SECONDS, description="The length to aim for, in seconds. Leave it out and the song picks a length that fits its words; pass it only when the user gives a length.")
     bpm: int | None = Field(None, ge=40, le=240, description="Tempo; chosen from the description when left out")
     key: str | None = Field(None, max_length=20, description="Musical key, such as 'A minor' or 'B♭ major'; chosen when left out")
     write_score: bool = Field(True, description="Write melody and chords first: clearer words, and the song can be restyled later. Leave it on for singing; off saves about 20 s")
@@ -48,7 +48,7 @@ class RetakeBody(BaseModel):
 
 class RestyleBody(SongOptions):
     description: str = Field(min_length=3, max_length=2000, description="The new style: " + DESCRIBE)
-    lyrics: str | None = Field(None, max_length=3500, description="New words; the song's own when left out")
+    lyrics: str | None = Field(None, max_length=3500, description="New words for the same tune: the same sections in the same order, about as many syllables per line. The song's own when left out")
     key_shift: int = Field(0, ge=-12, le=12, description="Move the melody by semitones, for another voice (5 or 7 suits a woman singing a man's song)")
 
 

@@ -137,6 +137,17 @@ async def test_the_widget(client, ended):
     assert len(w["categories"]) == len(w["series"][0]["values"]) == 7 and w["series"][0]["values"][-1] == 1
 
 
+async def test_a_song_picks_its_own_length_unless_one_is_asked_for(client, ended, settings):
+    sid = (await client.post("/v1/songs", json={"description": BODY["description"], "lyrics": "[Verse 1 - Soft Lead]\nHello"})).json()["id"]
+    s = await ended(client, sid)
+    sent = json.loads((settings.sessions / client.app.state.songs.store.get(sid)["session"] / "session.json").read_text())
+    assert s["state"] == "done" and "duration" not in sent and sent["max_duration"] == 300
+    sid = (await client.post("/v1/songs", json=BODY)).json()["id"]
+    await ended(client, sid)
+    sent = json.loads((settings.sessions / client.app.state.songs.store.get(sid)["session"] / "session.json").read_text())
+    assert sent["duration"] == 10 and "max_duration" not in sent
+
+
 async def test_the_time_left_counts_the_melody_apart_from_the_length(client, ended, settings):
     songs = client.app.state.songs
     songs.speed_path.parent.mkdir(parents=True, exist_ok=True)

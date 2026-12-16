@@ -101,6 +101,16 @@ test('schemaForm: form.onchange gets the values object, never a DOM event', asyn
   assert.equal(got.length, 1);
 });
 
+test('schemaForm: a setting that is on by default shows ticked and stays on', async () => {
+  const { schemaForm } = await import(pathToFileURL(path.join(root, 'web/mod-form.js')).href);
+  const schema = { properties: { write_score: { type: 'boolean', default: true }, loop: { type: 'boolean', default: false }, plain: { type: 'boolean' } } };
+  const form = schemaForm({ ui, api: {} }, schema, { values: { write_score: undefined } });
+  assert.deepEqual(form.values(), { write_score: true, loop: false, plain: false });
+  form.set({ write_score: false });
+  assert.equal(form.values().write_score, false);
+  assert.equal(schemaForm({ ui, api: {} }, schema, { values: { write_score: false } }).values().write_score, false);
+});
+
 test('schemaForm: a list field shows "a, b" and gives back an array', async () => {
   const { schemaForm } = await import(pathToFileURL(path.join(root, 'web/mod-form.js')).href);
   const form = schemaForm({ ui, api: {} }, { properties: { stages: { type: 'array', items: { type: 'string', enum: ['shape', 'texture', 'preview'] } }, ns: { type: 'array', items: { type: 'integer' } } } },

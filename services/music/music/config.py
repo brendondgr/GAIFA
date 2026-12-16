@@ -10,6 +10,7 @@ MOD_DIR = Path(__file__).resolve().parent.parent
 MODEL = "ACE Music V1 Flash"
 CREDIT_URL = "https://acemusic.ai"          # the licence asks for this link wherever songs are made or played
 MAX_SECONDS = 600
+AUTO_MAX_SECONDS = 300                      # the longest a song may choose to be when no length was asked for
 MAX_TEXT = 4096                             # upstream's limit on the description and the lyrics together
 SAMPLE_RATE = 48000
 # How each installed variant runs: (audio models, language model). `nanovllm` replays custom kernels inside captured

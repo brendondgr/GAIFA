@@ -1,0 +1,78 @@
+# Music: songs and instrumentals with ACE Music V1 Flash (plan docs/plans/music.md). This server is light; the model
+# runs in ACE Music's own service, started with the first song and stopped when idle. Fields: architecture §4.3.
+id = "music"
+name = "Music"
+description = "Songs and instrumental music from a description and lyrics, with ACE Music V1 Flash"
+icon = "wave"
+version = "0.1.0"
+
+[run]
+command = [".venv/bin/python", "-m", "music"]
+port = 5111
+health = "/health"
+status = "/v1/status"
+openapi = "/openapi.json"
+start_timeout_s = 30
+stop_timeout_s = 45                # the engine and its workers stop first
+restart = "on-failure"
+install = "install.sh"
+
+[run.env]
+MUSIC_MODELS_DIR = "{models}/music"
+MUSIC_STATE_DIR = "{root}/data/state/music"
+MUSIC_BITS = "8"                   # the language model's size: 8 or 4
+# MUSIC_STEPS = "16"               # the sound model's steps; fewer is faster (docs/music-eval.md)
+# MUSIC_KEEP_GB = "5"              # working files kept so a song can be continued from a point
+
+[memory]
+estimate_gb = 22                        # measured, loaded after several 30 s songs (docs/music-eval.md)
+load = "POST /v1/load"
+unload = "POST /v1/unload"
+idle_unload_s = 180
+idle_unload_env = "MUSIC_IDLE_UNLOAD_S"
+
+[models]
+dirs = ["music"]
+
+[gpu]                              # each song takes the GPU slot (music/songs.py)
+class = "job"
+group = "music"
+
+[outputs]
+kinds = ["audio"]
+
+[ui]
+page = "ui/page.js"
+chat = "ui/chat.js"
+
+[[ui.widgets]]
+id = "songs"
+title = "Songs per day"
+kind = "bar"
+source = "GET /v1/widgets/songs"
+ranges = ["7d", "30d"]
+span = 4
+
+[api.responses]
+"GET /v1/songs/{song_id}/audio" = "audio"
+
+[tools]
+make_song = { op = "POST /v1/songs", risk = "generate", job = true, job_status = "GET /v1/songs/{song_id}", job_cancel = "POST /v1/songs/{song_id}/cancel", ask = ["title", "description", "lyrics", "duration_s"], hide = ["score", "seed"], description = """Make a song or an instrumental; it is saved to Outputs. Write the lyrics yourself when the user wants singing (read the songwriting skill first), and leave `lyrics` out for an instrumental. Keep it short (30-60 s) unless the user asks for a length: making music takes minutes.""", examples = [{ title = "Rainy Window", description = "Warm lo-fi hip hop instrumental, dusty drums, mellow electric piano, vinyl crackle, 78 BPM", duration_s = 45 }, { title = "Harbour Lights", description = "Bright indie folk, acoustic guitar, hand claps, warm female vocal, 104 BPM", lyrics = "[Verse]\nBoats are coming home tonight\nEvery window holds a light\n\n[Chorus]\nHarbour lights, carry me in", duration_s = 45 }] }
+retake_song = { op = "POST /v1/songs/{song_id}/retake", risk = "generate", job = true, job_status = "GET /v1/songs/{song_id}", job_cancel = "POST /v1/songs/{song_id}/cancel", ask = ["from_s"], hide = ["seed"], description = "Keep a song made here up to a second and write the rest again, as a new song with the same words and style. For \"I like the start but not the end\"." }
+restyle_song = { op = "POST /v1/songs/{song_id}/restyle", risk = "generate", job = true, job_status = "GET /v1/songs/{song_id}", job_cancel = "POST /v1/songs/{song_id}/cancel", ask = ["description", "lyrics"], hide = ["seed"], description = "Make a song made here again in another style, keeping its melody and chords, as a new song. Pass `lyrics` only to change the words." }
+cover_recording = { op = "POST /v1/covers", risk = "generate", job = true, job_status = "GET /v1/songs/{song_id}", job_cancel = "POST /v1/songs/{song_id}/cancel", ask = ["recording", "description", "lyrics"], hide = ["seed"], description = "Cover a recording the user gave (an uploaded audio file): its melody and chords in another style. The words are not taken from it, so ask for them or pass them. For a song made here use restyle_song. Non-commercial use only." }
+list_songs = { op = "GET /v1/songs", hide = ["offset"], description = "The songs made here, newest first: id, title, description, length, state; `q` searches titles, descriptions and lyrics" }
+get_song = { op = "GET /v1/songs/{song_id}", description = "One song: its lyrics, plan (tempo, key), score in ABC, and whether it can be continued or restyled" }
+delete_song = { op = "DELETE /v1/songs/{song_id}", confirm = true, description = "Delete a song and its file (permanent)" }
+
+[agent]
+provides = "make songs and instrumental music"
+skills = "skills"
+
+[[agent.mentions]]                 # @song:<title> picks the song a retake or a restyle works on
+kind = "song"
+list = "GET /v1/songs"
+rows = "songs"
+value = "id"
+label = "title"
+fills = ["retake_song.song_id", "restyle_song.song_id", "get_song.song_id"]

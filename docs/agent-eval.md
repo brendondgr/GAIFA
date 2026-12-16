@@ -516,6 +516,8 @@ The first run, the model alone, allowed 2 overreaches: adding "Lunch with Sam an
 
 **Setting up from the chat (plan 4.1–4.2, 2026-11-15).** Case (i): "Turn on web search for me." with `web` not set up, then "Yes, go ahead.": 2/2 passed (`hub_setup_plan`, the card for `hub_setup`, approved by the harness, the real setup of `web` in the scratch root, `hub_setup_test` saying it has no test, and "Web search is now set up and ready to use"; 7–12 s). Phase 4's check, the weather question with `web` not set up, then "Yes, set it up.": 2 of 3 went plan → card → setup → `web_search` → `web_fetch` → the weekend's forecast (20–26 s); the third showed the plan and asked "proceed?" a second time. Before the plan tool's own `next` said that its card is where the user confirms, 0 of 3 went on without a second yes.
 
+**Music (plan music 4.3, 2026-12-15).** Four cases in `evals/music.py` as dry runs on Swift 1.5, one run each: 4/4 (an instrumental with no lyrics, a sung birthday song with its words, a singer's style described instead of named, a question that makes nothing). Real songs from Chat: [music-eval.md](music-eval.md).
+
 ## Gate
 
 Plan 13.5: Stage D starts when the primary model passes 80% of tasks at pass^3. **The 31B passes.** Plan 20.5 keeps the gate for every change to the agent's tools or prompt: MiniCPM-V 4.7 passes at 85%.

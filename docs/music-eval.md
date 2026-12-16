@@ -1,0 +1,52 @@
+# Music: what it measured
+
+ACE Music V1 Flash in the `music` mod (plan [music](plans/music.md)), on the machine GAIFA is built on: Ryzen AI MAX+ 395, Radeon 8060S (`gfx1151`), 128 GB shared memory, Fedora 44, kernel 7.3.8. 2026-12-15, ACE Music v0.2.2, PyTorch 2.15 (ROCm) for the sound models and llama.cpp on Vulkan for the language model at 8 bits. Mostly short clips, then three 3-minute songs asked for in Chat.
+
+## Speed
+
+| Song | Loading | Until the first sound | Whole |
+|---|---|---|---|
+| 10 s instrumental with a melody, as installed by upstream | 87 s | 136 s | 139 s |
+| The same with this mod's settings | 9 s | 49 s | 53 s |
+| 30 s sung | 10 s | 47 s | 60 s |
+| 30 s restyle (loaded) | — | — | 48 s |
+| 30 s retake from 0:18 (loaded) | — | — | 22 s |
+| 30 s cover, with 35 s of listening on the CPU (loaded) | — | — | 80 s |
+| 60 s instrumental | about 10 s | about 50 s | 114 s |
+| 3 min K-pop, sung | — | — | 420 s |
+| 3 min metal, sung | — | — | 502 s |
+| 2:55 funk jazz, instrumental | — | — | 435 s |
+
+A melody takes 8 to 33 s, hardly depending on the length; after that a second of music takes about 1.35 s of work in a short song and 2.1 to 2.6 s in a long one, so a 3-minute song takes 7 to 8.5 minutes. The difference is heat: the GPU was at 94 °C after the second long song and 99 °C at the end of the third, and the same window that took the sound model 13 s cold took up to 32 s. (The first long song also shared the machine with the test suites.) A song plays while it's being made, with pauses to catch up.
+
+Memory: 22 GB in all while loaded (the process's own memory and the GPU's, peak 22.7 GB).
+
+## What was changed, and why
+
+| Change | Before | After |
+|---|---|---|
+| The load's self-check makes 5 s in one step, not 51 s at full quality (`scripts/shorten-warmup.py`) | 87 s to load | 9 s |
+| The sampler `ab3`, not `midpoint`: 16 runs of the sound model, not 32 | 13.7 s per 10 s window | 6.7 s |
+
+With the same seed, `ab3` differs from `midpoint` by 21 dB below the signal (log-spectral distance 1.8 dB): the same song to a spectrum, not yet compared by ear.
+
+Tried and left out:
+
+- **The decoder in 32-bit**: 3.5 times slower (49 s against 14 s a window).
+- **MIOpen's normal kernel search** (`MIOPEN_FIND_MODE=1`): fails in this ROCm build (`miopenStatusUnknownError`), so the fast one stays.
+- **The language model at 4 bits** (`MUSIC_BITS=4`): writes 82 tokens a second rather than 50 to 70, but the sound models set the pace of a longer song, so 8 bits stays the default.
+
+## Does it do what was asked?
+
+- **Words:** the four lines of a sung verse came back word for word from speech recognition (large-v3-turbo). The chorus after it, in the last 10 s, wasn't recognised: 30 s was short for that many words.
+- **Length:** a target. A 15 s request with two sung lines and no melody ended at 10 s by itself.
+- **Styles, in Chat:** "Make me three songs, each about three minutes long: a K-pop Christmas song, a metal song about a cat walking down a street, and a funk jazz song with no lyrics. Write the lyrics yourself." made all three, 2:55 to 3:00, with the chat's model writing the words. Speech recognition followed much of the metal song and heard no words in the funk jazz one. It made out almost none of the K-pop song's words, and ACE Music's own plan called that one J-pop. The chat's lyrics for it were all English with one stray Chinese word; the songwriting skill now asks for a style's own language and a read-through.
+- **Seed:** the same seed and words gave bit-identical sound.
+- **Retake from 0:18:** the first 18 s are the same (35 dB below the signal), the rest is new.
+- **Cover:** the score written down from a finished song matches the score that song was made from nearly note for note.
+- **Joins:** no gap or click where the one-minute song's windows meet.
+- **In Chat:** the four cases in `services/agent/evals/music.py` pass (one dry run each, Swift 1.5), and a real song was asked for, approved and played in the browser.
+
+## Safety
+
+No ring timeout, reset or page fault in the kernel log during any of these songs, and no new disk errors. Long songs run the chip at its heat limit (99 °C at the GPU's edge): several in a row are hard on a laptop. The backends that replay captured GPU graphs were never run (plan music, "Which backend").

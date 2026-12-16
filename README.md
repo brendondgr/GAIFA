@@ -178,6 +178,7 @@ engine with its own page:
 | LLM Launcher (`lcpp`) | 7710 | Starts and manages llama.cpp model servers and publishes them to the relay |
 | vLLM (`vllm`) | 5101 | Serves Hugging Face models with vLLM, one profile at a time, and publishes them to the relay |
 | Speech (`tts`) | 5040 | Text to speech with Breeze TTS 2 and Kokoro, including voice cloning and voice design |
+| Music (`music`) | 5111 | Songs and instrumentals with [ACE Music](https://acemusic.ai) V1 Flash: from a description and lyrics, written again from a point, restyled, or (optional, non-commercial) covering a recording |
 | Speech to Text (`stt`) | 5105 | Transcripts of audio and video files with faster-whisper, and live dictation |
 | 3D Generate (`gen3d`) | 5050 | 3D models from a picture (TRELLIS.2, Hunyuan3D 2.1, SAM 3D for people and objects) or from text (Cube3D), plus named parts and game rigs |
 | Images & Video (`comfy`) | 5070 | ComfyUI workflows for text to image, image edits and video, as reusable workflow packs |

@@ -581,6 +581,10 @@ from .library import TASKS as LIBRARY_TASKS  # noqa: E402: plan 28.3's cases, ke
 
 TASKS += LIBRARY_TASKS
 
+from .music import TASKS as MUSIC_TASKS  # noqa: E402: plan music 4.3's cases
+
+TASKS += MUSIC_TASKS
+
 # What each task needs to be runnable here (a tool, or a choice a tool offers); without it the task is
 # skipped, not failed: e.g. after the Wan 2.1 and Z-Image models were removed (2026-10-20), the video
 # tools and those workflows aren't offered on this machine.

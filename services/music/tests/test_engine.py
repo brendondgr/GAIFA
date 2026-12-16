@@ -34,7 +34,7 @@ async def test_the_child_stays_inside_gaifa_and_takes_the_safe_backend(settings,
     await e.unload()
     argv, env = r["argv"], r["env"]
     assert argv[argv.index("--backend") + 1] == "pytorch" and argv[argv.index("--lm-backend") + 1] == "cpp"
-    assert argv[argv.index("--bits") + 1] == "8"
+    assert argv[argv.index("--bits") + 1] == "4" and argv[argv.index("--loop-depth") + 1] == "1"
     assert "ACEMUSIC_LM_BACKEND" not in env
     assert env["ACEMUSIC_AUTO_CONFIG"] == env["ACEMUSIC_COMPILE"] == "0" and env["HF_HUB_OFFLINE"] == "1"
     for k in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "ACEMUSIC_RUNTIME_DIR", "MIOPEN_USER_DB_PATH", "MIOPEN_CUSTOM_CACHE_DIR", "TMPDIR"):
@@ -55,7 +55,7 @@ async def test_graph_backends_are_refused_unless_allowed(settings, lm):
 
 
 async def test_missing_pieces_say_the_fix(settings):
-    (settings.weights / "gguf" / "lm-Q8_0.gguf").unlink()
+    (settings.weights / "gguf" / "lm-Q4_K_M.gguf").unlink()
     with pytest.raises(MusicError) as x:
         await engine(settings).load()
     assert (x.value.status, x.value.code, x.value.fix) == (409, "model_missing", "gaifa setup music")

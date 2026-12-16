@@ -24,6 +24,7 @@ MODE, OUT = os.environ.get("FAKE_MODE", "ok"), Path(opt["out"])
 if MODE == "die":
     print("no GPU found")
     sys.exit(3)
+LM = {"loop_depth": int(opt.get("loop-depth") or 2), "flash_precision": "Q8_0" if opt.get("bits") == "8" else "Q4_K_M"}
 SR, BORN, SONGS = 48000, time.time(), {}
 
 
@@ -32,7 +33,7 @@ class Song:
         self.id, self.o, self.events, self.status, self.samples = uuid.uuid4().hex, options, [], "running", 0
         self.folder = OUT / "versions" / self.id
         self.folder.mkdir()
-        (self.folder / "session.json").write_text(json.dumps(options))
+        (self.folder / "session.json").write_text(json.dumps({**options, "options": LM}))
         SONGS[self.id] = self
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -61,8 +62,12 @@ class Song:
                 return
             start, self.samples = self.samples, int(d * SR * i / parts)
             self.add("lm_progress", stage="music", tokens=int(d * 25 * i / parts), seconds=1)
-            self.add("audio", start=start, end=self.samples, sample_rate=SR)
+            if self.o.get("streaming", True):
+                self.add("audio", start=start, end=self.samples, sample_rate=SR)
         self.add("stage_end", stage="music")
+        if not self.o.get("streaming", True):           # the sound of the whole song in one go, after the last note
+            time.sleep(0.6)
+            self.add("audio", start=0, end=self.samples, sample_rate=SR)
         self.status = "complete"
         self.add("status", status="complete", samples=self.samples)
 
@@ -115,8 +120,12 @@ class H(BaseHTTPRequestHandler):
             s.status = "stopped"
             return self.send(s.public())
         if p[3] == "retake":                      # the source may come from an earlier run of the engine
+            if "seed" not in body:
+                return self.send({"error": "'seed'"}, 400)
             o = json.loads((OUT / "versions" / p[2] / "session.json").read_text())
-            return self.send(Song({**o, "seed": body.get("seed", 99), "retake_from": body["seconds"]}).public())
+            if o.pop("options") != LM:
+                return self.send({"error": "Initialize the model as it was before resuming this version"}, 400)
+            return self.send(Song({**o, "seed": body["seed"], "retake_from": body["seconds"]}).public())
         return self.send({"error": "Not found"}, 400)
 
 

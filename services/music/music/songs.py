@@ -1,7 +1,8 @@
 """Songs as jobs. One is made at a time: it waits for GAIFA's GPU slot, loads the engine, follows its events, and
 saves the FLAC to Outputs. A retake, a restyle and a cover are songs too, with a `parent` or a given score.
 
-While a song is made, the sound so far is kept here as 16-bit stereo PCM, so a page can draw and play it.
+The sound made so far is kept here as 16-bit stereo PCM, so a page can draw and play it. A new song is rendered in one
+pass after its last note (less than half the time), so it can be heard when it is done; a retake plays as it is made.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -54,6 +56,7 @@ class Live:
         self.progress = 0.0
         self.eta_s: float | None = None
         self.music_at: float | None = None      # when the melody was done and the music began
+        self.sound_at: float | None = None      # when the music was written and its sound began (a song rendered whole)
         self.pcm = bytearray()
         self.changed = asyncio.Event()
         self.tokens = 0
@@ -79,9 +82,10 @@ class Songs:
     # ---- speed, for the time left before the first progress
 
     def speeds(self) -> dict[str, float]:
-        """Learned from the last songs: `music`, seconds of work per second of music once the melody is written, and
+        """Learned from the last songs: `write` and `sound`, seconds per second of music to write it and then to
+        render it whole; `music`, both at once, for a song rendered in windows while it is written (a retake); and
         `score`, the seconds a melody takes, which hardly depends on the song's length."""
-        out = {"music": 1.4, "score": 20.0}
+        out = {"write": 0.25, "sound": 0.45, "music": 1.4, "score": 15.0}
         with contextlib.suppress(OSError, ValueError, TypeError, AttributeError):
             out.update({k: float(v) for k, v in json.loads(self.speed_path.read_text()).items() if k in out and float(v) > 0})
         return out
@@ -95,10 +99,19 @@ class Songs:
         """Seconds for the plan and, when one is written, the melody."""
         return PLAN_S + (self.speeds()["score"] if song.get("write_score", True) and not song.get("score") and song["kind"] != "retake" else 0)
 
+    def whole(self, song: dict[str, Any]) -> bool:
+        """Rendered once after the last note, rather than in windows. The engine always streams a retake."""
+        return self.settings.whole_song and song["kind"] != "retake"
+
+    def rate(self, song: dict[str, Any]) -> float:
+        """Seconds of work per second of music, the melody aside."""
+        now = self.speeds()
+        return now["write"] + now["sound"] if self.whole(song) else now["music"]
+
     def estimate(self, song: dict[str, Any]) -> float:
         """Seconds of work for a song that hasn't started."""
-        length = (song.get("duration_s") or 60) - ((song.get("parent") or {}).get("from_s") or 0 if song["kind"] == "retake" else 0)
-        return self._before_music(song) + max(5, length) * self.speeds()["music"] + (0 if self.engine.state == "ready" else LOAD_S)
+        length = (song.get("duration_s") or (150 if song["kind"] == "song" else 60)) - ((song.get("parent") or {}).get("from_s") or 0 if song["kind"] == "retake" else 0)
+        return self._before_music(song) + max(5, length) * self.rate(song) + (0 if self.engine.state == "ready" else LOAD_S)
 
     # ---- starting one
 
@@ -158,6 +171,17 @@ class Songs:
 
     # ---- making it
 
+    def _written_with(self, song: dict[str, Any]) -> tuple[str, int] | None:
+        """The language model a retake's song was written with (bits, loop depth); None for a new song, or when its
+        session doesn't say."""
+        if song["kind"] != "retake":
+            return None
+        try:
+            kept = json.loads((self.settings.sessions / song["parent"]["session"] / "session.json").read_text())["options"]
+            return "8" if str(kept.get("flash_precision")).startswith("Q8") else "4", int(kept["loop_depth"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
     def _request(self, song: dict[str, Any]) -> dict[str, Any]:
         body: dict[str, Any] = {"caption": song["description"], "lyrics": song.get("lyrics") or "", "abc": bool(song.get("write_score", True))}
         for ours, theirs in (("duration_s", "duration"), ("seed", "seed"), ("language", "language"), ("bpm", "bpm"), ("key", "keyscale"),
@@ -166,6 +190,8 @@ class Songs:
                 body[theirs] = song[ours]
         if not song.get("duration_s") and song["kind"] == "song":
             body["max_duration"] = AUTO_MAX_SECONDS       # the engine's plan picks the length
+        if self.whole(song):
+            body["streaming"] = False
         if self.settings.sampler:
             body["sampler"] = self.settings.sampler
         if self.settings.steps:
@@ -177,13 +203,15 @@ class Songs:
         try:
             song["state"], song["started"], live.stage = "running", time.time(), "loading"
             self._changed(song, live)
-            url = await self.engine.ensure()
+            url = await self.engine.ensure(self._written_with(song))
             async with httpx.AsyncClient(base_url=url, timeout=httpx.Timeout(10, read=120)) as c:
                 began = time.time()
                 parent = song.get("parent") or {}
                 if song["kind"] == "retake":
+                    if song.get("seed") is None:            # the engine picks one for a new song, but asks for it here
+                        song["seed"] = secrets.randbelow(2**32)
                     r = await c.post(f"/api/sessions/{parent['session']}/retake",
-                                     json={"seconds": parent["from_s"], **({"seed": song["seed"]} if song.get("seed") is not None else {})})
+                                     json={"seconds": parent["from_s"], "seed": song["seed"]})
                 else:
                     r = await c.post("/api/sessions", json=self._request(song))
                 if r.status_code >= 400:
@@ -211,7 +239,11 @@ class Songs:
                 song["state"] = "cancelled" if live.cancelled else "done"
                 new = (song.get("audio_s") or 0) - (parent.get("from_s") or 0 if song["kind"] == "retake" else 0)
                 if not live.cancelled and live.music_at and new >= 10:
-                    self._learn("music", (time.time() - live.music_at) / new)
+                    if not self.whole(song):
+                        self._learn("music", (time.time() - live.music_at) / new)
+                    elif live.sound_at:
+                        self._learn("write", (live.sound_at - live.music_at) / new)
+                        self._learn("sound", (time.time() - live.sound_at) / new)
         finally:
             self.engine.users -= 1
             self.engine.last_used = time.time()
@@ -268,6 +300,9 @@ class Songs:
         made, spent = len(live.pcm) / 4 / SAMPLE_RATE, time.time() - began
         if not expected:
             return
+        if self.whole(song):
+            self._estimate_whole(song, live, expected, spent)
+            return
         p = 0.04 * ("plan" in live.done) + 0.04 * ("score" in live.done) + 0.46 * min(1, live.tokens / 25 / expected) + 0.46 * min(1, made / expected)
         if "music" in live.done:
             p = max(p, 0.54 + 0.46 * min(1, made / expected))
@@ -284,6 +319,31 @@ class Songs:
             live.eta_s = max(2, self._before_music(song) - spent) + rate * max(5, expected - from_s)
         else:               # never less than half of what the part still missing usually takes
             live.eta_s = max(1, rate * max(5, expected - from_s) - (time.time() - live.music_at), 0.5 * rate * (expected - max(made, from_s)))
+
+    def _estimate_whole(self, song: dict[str, Any], live: Live, expected: float, spent: float) -> None:
+        """A song rendered in one pass: its notes are counted as they are written; the sound reports nothing until it
+        is done, so its share goes by the clock."""
+        now, t = self.speeds(), time.time()
+        if live.music_at is None and (live.stage == "music" or "music" in live.done):
+            live.music_at = t
+            if "score" in live.done and song.get("write_score", True):
+                self._learn("score", max(1, spent - PLAN_S))
+        if live.sound_at is None and "music" in live.done:
+            live.sound_at = t
+        if live.sound_at is not None and live.stage != "saving":
+            live.stage = "audio"
+        before, write, sound = self._before_music(song), now["write"] * expected, now["sound"] * expected
+        if live.sound_at is not None:
+            over = t - live.sound_at
+            done, left = before + write + min(over, 0.97 * sound), max(1, sound - over, 0.03 * sound)
+        elif live.music_at is not None:
+            share = min(1, live.tokens / 25 / expected)
+            done, left = before + write * share, write * (1 - share) + sound
+        else:
+            done = min(spent, 0.9 * before)
+            left = max(2, before - spent) + write + sound
+        live.progress = max(live.progress, min(0.99, done / (before + write + sound)))
+        live.eta_s = left
 
     async def _pull(self, c: httpx.AsyncClient, song: dict[str, Any], live: Live, end: int) -> None:
         at = len(live.pcm) // 4

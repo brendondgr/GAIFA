@@ -15,7 +15,7 @@ async def test_a_song_from_start_to_outputs(client, ended, settings):
     sid = r.json()["id"]
     seen, offset, done = set(), 0, False
     while not done:
-        p = await client.get(f"/v1/songs/{sid}/pcm", params={"offset": offset, "wait": 2})
+        p = await client.get(f"/v1/songs/{sid}/pcm", params={"offset": offset, "wait": 0.2})
         offset += len(p.content)
         done = p.headers["X-Done"] == "1"
         st = (await client.get("/v1/status")).json()
@@ -36,7 +36,7 @@ async def test_a_song_from_start_to_outputs(client, ended, settings):
     assert not list(f.parent.glob("*.part"))
     sent = json.loads((settings.sessions / client.app.state.songs.store.get(sid)["session"] / "session.json").read_text())
     assert (sent["caption"], sent["duration"], sent["bpm"], sent["keyscale"], sent["abc"]) == (BODY["description"], 10, 78, "A minor", True)
-    assert sent["sampler"] == "ab3" and "steps" not in sent          # half the work, the same sound
+    assert sent["sampler"] == "ab3" and sent["steps"] == 9          # about a third of the work of the model's own
     assert (await client.get(f"/v1/songs/{sid}/audio")).content == b"fLaC-fake"
 
 
@@ -151,17 +151,46 @@ async def test_a_song_picks_its_own_length_unless_one_is_asked_for(client, ended
 async def test_the_time_left_counts_the_melody_apart_from_the_length(client, ended, settings):
     songs = client.app.state.songs
     songs.speed_path.parent.mkdir(parents=True, exist_ok=True)
-    songs.speed_path.write_text(json.dumps({"music": 2.0, "score": 30.0, "per_second": 9}))
+    songs.speed_path.write_text(json.dumps({"write": 0.5, "sound": 1.5, "music": 3.0, "score": 30.0, "per_second": 9}))
     song = {"kind": "song", "duration_s": 60, "write_score": True}
     songs.engine.state = "ready"
     assert songs.estimate(song) == 4 + 30 + 120
     assert songs.estimate({**song, "write_score": False}) == songs.estimate({**song, "score": "X:1"}) == 4 + 120
-    assert songs.estimate({**song, "kind": "retake", "parent": {"from_s": 50}}) == 4 + 20
+    assert songs.estimate({**song, "kind": "retake", "parent": {"from_s": 50}}) == 4 + 30      # in windows
     songs.engine.state = "unloaded"
     assert songs.estimate(song) == 4 + 30 + 120 + 10
     sid = (await client.post("/v1/songs", json=BODY)).json()["id"]
     await ended(client, sid)
     now = songs.speeds()
-    assert now["music"] < 2 and now["score"] < 30                    # learned from a quick song
+    assert now["write"] < 0.5 and now["sound"] < 1.5 and now["score"] < 30      # learned from a quick song
+    assert now["music"] == 3.0                                       # only a retake teaches this one
     songs.speed_path.write_text("not json")
-    assert songs.speeds() == {"music": 1.4, "score": 20.0}
+    assert songs.speeds() == {"write": 0.25, "sound": 0.45, "music": 1.4, "score": 15.0}
+
+
+async def test_a_new_song_is_rendered_whole_and_a_retake_is_not(client, ended, settings):
+    songs = client.app.state.songs
+    assert songs._request({"kind": "song", "description": "x"})["streaming"] is False
+    assert "streaming" not in songs._request({"kind": "retake", "description": "x"})
+    sid = (await client.post("/v1/songs", json=BODY)).json()["id"]
+    seen = []
+    while (s := (await client.get(f"/v1/songs/{sid}")).json())["state"] in ("queued", "running"):
+        seen.append((s["live"]["stage"], s["progress"], s.get("audio_s")))
+        await asyncio.sleep(0.05)
+    assert s["state"] == "done" and s["audio_s"] == 10
+    sound = [x for x in seen if x[0] == "audio"]
+    assert sound and all(not x[2] for x in seen if x[0] == "music")            # nothing to hear until the notes are done
+    assert [x[1] for x in seen] == sorted(x[1] for x in seen) and sound[-1][1] < 1
+
+
+async def test_a_song_written_by_another_language_model_is_continued_with_it(client, ended, settings):
+    songs = client.app.state.songs
+    sid = (await client.post("/v1/songs", json=BODY)).json()["id"]
+    await ended(client, sid)
+    kept = settings.sessions / songs.store.get(sid)["session"] / "session.json"
+    assert json.loads(kept.read_text())["options"]["loop_depth"] == 1 and songs.engine.lm == ("4", 1)
+    kept.write_text(json.dumps({**json.loads(kept.read_text()), "options": {"loop_depth": 2, "flash_precision": "Q8_0"}}))    # an older song
+    r = (await client.post(f"/v1/songs/{sid}/retake", json={"from_s": 5})).json()
+    assert (await ended(client, r["id"]))["state"] == "done" and songs.engine.lm == ("8", 2)
+    s = await ended(client, (await client.post("/v1/songs", json=BODY)).json()["id"])                  # and back
+    assert s["state"] == "done" and songs.engine.lm == ("4", 1)

@@ -37,10 +37,13 @@ class Settings:
     accel: str = "cpu"
     audio_backend: str = ""                 # "" = the variant's
     lm_backend: str = ""
-    bits: str = "8"
-    steps: int = 0                          # 0 = the sampler's own
+    bits: str = "4"                         # upstream's own default; 8 reads twice as much for each note
+    loop_depth: int = 1                     # passes through the language model's shared layers, 1 to 3; 0 = its own (2)
+    steps: int = 9                          # the sampler's steps, one pass more than this each; 0 = its own (15)
     sampler: str = "ab3"                    # half the work of the model's own midpoint, the same sound (docs/music-eval.md)
     decoder_half: bool = True               # 32-bit decodes 3.5 times slower on gfx1151 (docs/music-eval.md)
+    whole_song: bool = True                 # render once after the last music token, not in overlapping windows while it writes
+    fast_layers: bool = True                # speedups/: the engine's slow layers as matrix products (ROCm only)
     allow_graphs: bool = False
     idle_unload_s: float = 180
     keep_gb: float = 5
@@ -66,10 +69,13 @@ class Settings:
             accel=accel if accel in BACKENDS else "cpu",
             audio_backend=e.get("MUSIC_AUDIO_BACKEND") or "",
             lm_backend=e.get("MUSIC_LM_BACKEND") or "",
-            bits=e.get("MUSIC_BITS") if e.get("MUSIC_BITS") in LM_FILES else "8",
-            steps=int(_float("MUSIC_STEPS", 0)),
+            bits=e.get("MUSIC_BITS") if e.get("MUSIC_BITS") in LM_FILES else base.bits,
+            loop_depth=min(3, max(0, int(_float("MUSIC_LOOP_DEPTH", base.loop_depth)))),
+            steps=int(_float("MUSIC_STEPS", base.steps)),
             sampler=e.get("MUSIC_SAMPLER") or base.sampler,
             decoder_half=(e.get("MUSIC_DECODER_HALF") or ("1" if base.decoder_half else "0")) == "1",
+            whole_song=(e.get("MUSIC_WHOLE_SONG") or "1") == "1",
+            fast_layers=(e.get("MUSIC_FAST_LAYERS") or "1") == "1",
             allow_graphs=e.get("MUSIC_ALLOW_CAPTURED_GRAPHS") == "1",
             idle_unload_s=_float("MUSIC_IDLE_UNLOAD_S", _float("GAIFA_IDLE_UNLOAD_S", 180)),
             keep_gb=_float("MUSIC_KEEP_GB", 5),

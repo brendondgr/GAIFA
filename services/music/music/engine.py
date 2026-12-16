@@ -46,6 +46,7 @@ class Engine:
         self.load_s: float | None = None
         self.last_used = time.time()
         self.users = 0                          # songs using the engine now: never unloaded under them
+        self.lm = (settings.bits, settings.loop_depth)      # the language model it was started with: bits, loop depth
         self.home = settings.state / "engine"
         self.log_path = self.home / "engine.log"
         self._lock = asyncio.Lock()
@@ -68,12 +69,14 @@ class Engine:
             raise MusicError(409, f"the music model isn't downloaded: {', '.join(missing[:3])} missing in {s.weights}", "model_missing", fix=SETUP)
 
     def argv(self, port: int) -> list[str]:
-        s = self.settings
+        s, (bits, depth) = self.settings, self.lm
         audio, lm = s.backends
         out = [str(s.program), "serve", "--port", str(port), "--models", str(s.weights), "--out", str(self.home / "songs"),
                "--backend", audio, "--lm-backend", lm]
         if lm in ("cpp", "nanovllm"):
-            out += ["--bits", s.bits]
+            out += ["--bits", bits]
+        if depth:
+            out += ["--loop-depth", str(depth)]
         return out
 
     def env(self) -> dict[str, str]:
@@ -90,6 +93,9 @@ class Engine:
             # as the other ROCm mods (services/tts/workers)
             "MIOPEN_FIND_MODE": "2", "MIOPEN_LOG_LEVEL": "3", "ROCPROFILER_REGISTER_ENABLED": "0",
         })
+        if s.accel == "rocm" and s.fast_layers:
+            # stock PyTorch, same result, about twice as fast here (speedups/, docs/music-eval.md)
+            env.update({"PYTHONPATH": str(config.MOD_DIR / "speedups"), "MUSIC_FAST_LAYERS": "1"})
         if s.accel in ("rocm", "vulkan"):
             env.setdefault("AMD_VULKAN_ICD", "RADV")
         return env
@@ -100,14 +106,15 @@ class Engine:
         (self.home / "config" / "acemusic" / "settings.json").write_text(
             json.dumps({"check_updates": False, "auto_download_updates": False}) + "\n")
 
-    async def load(self, make_room: bool = False) -> dict[str, Any]:
+    async def load(self, make_room: bool = False, lm: tuple[str, int] | None = None) -> dict[str, Any]:
+        lm = lm or (self.settings.bits, self.settings.loop_depth)
         async with self._lock:
-            if self.state == "ready" and self.alive():
+            if self.state == "ready" and self.alive() and lm == self.lm:
                 self.last_used = time.time()
                 return self.status()
             self.check()
             await self._stop()
-            self.state, self.error = "loading", None
+            self.state, self.error, self.lm = "loading", None, lm
             began = time.monotonic()
             try:
                 await self.hub.acquire(self.settings.estimate_gb, config.MODEL, make_room)
@@ -175,13 +182,14 @@ class Engine:
     async def shutdown(self) -> None:
         await self._stop()
 
-    async def ensure(self) -> str:
-        """The child's address, loading it (or starting it again after it died) when needed."""
+    async def ensure(self, lm: tuple[str, int] | None = None) -> str:
+        """The child's address, loading it (or starting it again after it died) when needed. `lm` is what a song
+        being continued was written with (bits, loop depth): the engine refuses another, so it is started again with it."""
         if self.state == "ready" and not self.alive():
             log.warning("the music engine died (exit %s); starting it again", self.proc.returncode if self.proc else "?")
             self.state = "unloaded"
-        if self.state != "ready":
-            await self.load()
+        if self.state != "ready" or self.lm != (lm or (self.settings.bits, self.settings.loop_depth)):
+            await self.load(lm=lm)
         self.last_used = time.time()
         return f"http://127.0.0.1:{self.port}"
 
@@ -203,5 +211,5 @@ class Engine:
         audio, lm = self.settings.backends
         state = "failed" if self.state == "ready" and not self.alive() else self.state
         return {"state": state, "model": config.MODEL, "accel": self.settings.accel, "audio_backend": audio, "lm_backend": lm,
-                "bits": int(self.settings.bits), "pid": self.proc.pid if self.alive() else None, "loaded_at": self.loaded_at,
+                "bits": int(self.lm[0]), "loop_depth": self.lm[1], "pid": self.proc.pid if self.alive() else None, "loaded_at": self.loaded_at,
                 "load_s": self.load_s, "error": self.error}

@@ -20,8 +20,12 @@ install = "install.sh"
 [run.env]
 MUSIC_MODELS_DIR = "{models}/music"
 MUSIC_STATE_DIR = "{root}/data/state/music"
-MUSIC_BITS = "8"                   # the language model's size: 8 or 4
-# MUSIC_STEPS = "16"               # the sound model's steps; fewer is faster (docs/music-eval.md)
+# Speed against care (docs/music-eval.md, "Speed"). The slower, more careful set: bits 8, loop depth 2, steps 15.
+MUSIC_BITS = "4"                   # the language model's size: 8 or 4
+MUSIC_LOOP_DEPTH = "1"             # passes through its shared layers: 1, 2 or 3
+MUSIC_STEPS = "9"                  # the sound model's steps
+# MUSIC_WHOLE_SONG = "0"           # render while the notes are written: heard sooner, finished much later
+# MUSIC_FAST_LAYERS = "0"          # the engine's own layers instead of speedups/ (ROCm)
 # MUSIC_KEEP_GB = "5"              # working files kept so a song can be continued from a point
 
 [memory]

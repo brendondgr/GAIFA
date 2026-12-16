@@ -4,6 +4,31 @@ ACE Music V1 Flash in the `music` mod (plan [music](plans/music.md)), on the mac
 
 ## Speed
 
+### Now (2026-12-16, plan [music-speed](plans/music-speed.md))
+
+The same 3-minute song (28 sung lines, the same seed), made by the real mod:
+
+| | Plan and melody | Notes | Sound model | Decoder | Whole, with loading |
+|---|---|---|---|---|---|
+| Before: in windows while it is written (other songs, 2:55 to 3:00) | | | | | 337 to 502 s |
+| Rendered once, faster layers | 26 s | 72 s | 46 s | 45 s | 204 s |
+| and the language model at 4 bits, loop depth 1 | 20 s | 45 s | 52 s | 43 s | 174 s |
+| and 10 runs of the sound model, not 16 (**the defaults**) | 15 s | 37 s | 34 s | 45 s | **143 s** |
+| The defaults, already loaded, a song that chose to be 2:52 | | | | | **122 s** |
+
+Each row is one song, and heat moves them by 10 to 20 s. On a cool chip the sound model takes 23 s for 3 minutes (16 runs) and the decoder 21 to 35 s; inside a song both run on a chip at 95 to 99 °C whose clock has dropped from 2.1 GHz to 600-800 MHz.
+
+| Faster layer (`services/music/speedups/`) | Before | After | Difference |
+|---|---|---|---|
+| Sound model, one run of 768 frames: the delta rule in chunks of 128 with the triangular systems solved by products, the 4-tap filter as shifted multiplications | 510 ms | 368 ms | 42 dB below the signal |
+| Decoder, one chunk: the 7x7 output layer as one product and shifted sums, each deconvolution as 3x3 convolutions | 0.86 s | 0.44 s | 58 dB below |
+
+**Fewer runs of the sound model.** Distance from a converged solution on one window of four songs: 16 runs 25 to 28 dB, 10 runs 20 to 23 dB, and ACE Music's own quick preset (`euler16`) 19 dB. Speech recognition follows the words about as well: word error 0.57 (8 bits, 16 runs), 0.35 (4 bits, 16), 0.41 and 0.65 (4 bits, 10; two songs). That measure is noisy on singing. Nobody has compared them by ear yet. `MUSIC_STEPS=15` brings 16 back, for about 18 s a song.
+
+**The lighter language model.** ACE Music's benchmark gives loop depth 1 a SongBench mean of 6.463 against 6.484, with slightly less exact words (phoneme error 0.093 against 0.084).
+
+### Before (2026-12-15)
+
 | Song | Loading | Until the first sound | Whole |
 |---|---|---|---|
 | 10 s instrumental with a melody, as installed by upstream | 87 s | 136 s | 139 s |
@@ -34,7 +59,7 @@ Tried and left out:
 
 - **The decoder in 32-bit**: 3.5 times slower (49 s against 14 s a window).
 - **MIOpen's normal kernel search** (`MIOPEN_FIND_MODE=1`): fails in this ROCm build (`miopenStatusUnknownError`), so the fast one stays.
-- **The language model at 4 bits** (`MUSIC_BITS=4`): writes 82 tokens a second rather than 50 to 70, but the sound models set the pace of a longer song, so 8 bits stays the default.
+- **The language model at 4 bits** (`MUSIC_BITS=4`): writes 82 tokens a second rather than 50 to 70, but the sound models set the pace of a longer song, so 8 bits was kept then; 4 bits is the default since songs are rendered after they are written.
 
 ## Does it do what was asked?
 
@@ -49,4 +74,4 @@ Tried and left out:
 
 ## Safety
 
-No ring timeout, reset or page fault in the kernel log during any of these songs, and no new disk errors. Long songs run the chip at its heat limit (99 °C at the GPU's edge): several in a row are hard on a laptop. The backends that replay captured GPU graphs were never run (plan music, "Which backend").
+No ring timeout, reset or page fault in the kernel log during any of these songs, and no new disk errors. Long songs run the chip at its heat limit (99 °C at the GPU's edge): several in a row are hard on a laptop. The same held for the faster settings (2026-12-16). The backends that replay captured GPU graphs were never run (plan music, "Which backend").

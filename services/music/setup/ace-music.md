@@ -89,7 +89,7 @@ Downloads the weights into `data/models/music/ace-music-v1-flash/` and converts 
 
 ## Choosing models
 
-The mod runs one model. `MUSIC_BITS` picks the language model's size: `8` (the default) or `4` (smaller and a little faster). Only the BF16 language model, the sound model and the decoder are downloaded: 10.6 GB of the repository's 26.7 GB.
+The mod runs one model. `MUSIC_BITS` picks the language model's size: `4` (the default) or `8` (slower). Only the BF16 language model, the sound model and the decoder are downloaded: 10.6 GB of the repository's 26.7 GB.
 
 ## Configuration
 
@@ -97,8 +97,10 @@ Set in `config.toml [services.music].env`:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `MUSIC_BITS` | `8` | the language model's size: 8 or 4 |
-| `MUSIC_SAMPLER`, `MUSIC_STEPS` | `ab3`, 15 | how the sound model works: `midpoint` is ACE Music's own choice, with twice the work for the same sound |
+| `MUSIC_BITS`, `MUSIC_LOOP_DEPTH` | `4`, `1` | the language model's size (4 or 8) and the passes through its shared layers (1 to 3); `8` and `2` are slower and follow the words a little more exactly |
+| `MUSIC_WHOLE_SONG` | `1` | a song is rendered once, after its last note; `0` renders it while it is written: heard sooner, finished more than twice as late |
+| `MUSIC_FAST_LAYERS` | `1` | on ROCm, faster versions of the engine's slow layers with the same result (`speedups/`) |
+| `MUSIC_SAMPLER`, `MUSIC_STEPS` | `ab3`, 9 | how the sound model works: `midpoint` is ACE Music's own choice, with twice the work for the same sound |
 | `MUSIC_KEEP_GB` | `5` | working files kept, so a song can be continued from a point; the oldest go first, never the songs |
 | `MUSIC_IDLE_UNLOAD_S` | from `idle_unload_s` (180) | unload after this many idle seconds; 0 never |
 | `MUSIC_AUDIO_BACKEND`, `MUSIC_LM_BACKEND` | the variant's | `pytorch` or `cpp`; `cpp`, `transformers` |

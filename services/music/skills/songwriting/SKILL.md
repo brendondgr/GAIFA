@@ -20,16 +20,18 @@ A short paragraph of what a listener would hear, 40 to 80 words in English, what
 4. **Mood and how it moves**: "starts sparse, builds to a full final chorus".
 5. **Production and tempo**: "clean modern mix", "lo-fi, vinyl crackle", "96 BPM". A tempo or key that must be exact also goes in `bpm` or `key`.
 
+**Keep it full, not tinny.** Bells, music box, hi-hats, snaps, "bright", "crisp" and "shimmering" all sit in the same thin, sizzling range, and together they take over the mix. Use one of them at most, in one section, a Christmas song included; carry the season with the words, warm piano, choir or brass. Name what fills the bottom and middle ("deep warm bass, fat kick, mellow electric piano, round pads") and end with "full, wide mix, smooth highs, strong low end". Leave this out when they want a thin or lo-fi sound.
+
 No contradictions ("slow, high-energy"). Never ask for a real singer's or band's voice, even when the user names one: translate it ("raspy male rock vocal, stadium drums") and say you did.
 
 ## Lyrics
 Every section starts with a tag on its own line, with an arrangement note after a dash: who sings and how, and what plays. The model was trained on lyrics tagged this way, and it is the most direct way to shape each part. Keep a note to 3 to 8 words: sound only, no story.
 
 ```
-[Intro - Music Box, Soft Sleigh Bells]
+[Intro - Mellow Piano, Deep Bass, Soft Choir]
 (Ooh, ooh)
 
-[Verse 1 - Low Breathy Female Lead, Finger Snaps, Sub Bass]
+[Verse 1 - Low Breathy Female Lead, Soft Kick, Sub Bass]
 Paper stars along the window frame
 Every little light remembers your name
 
@@ -43,11 +45,12 @@ All of the winter is warm and bright
 
 [Guitar Solo - Clean Electric Guitar]
 
-[Outro - Voice and Music Box Only]
+[Outro - Voice and Piano Only]
 Light it up, we're home
 ```
 
 - **Sections:** `[Intro]`, `[Verse 1]`, `[Verse 2]` (number them), `[Pre-Chorus]`, `[Chorus]`, `[Post-Chorus]`, `[Bridge]`, `[Breakdown]`, `[Instrumental Break]`, `[Guitar Solo]`, `[Final Chorus]`, `[Outro]`. Change the note as the song moves: a sparse first verse, a fuller second one, the biggest chorus last.
+- **An intro usually comes out soft and nearly without bass,** whatever its note says. Keep it to two short lines, or start at `[Verse 1]` when the song should be full from the first second.
 - **A tag with no lines is an instrumental passage.** An instrumental can still have its sections: pass `lyrics` with tags and notes only.
 - **Write every chorus out** each time it returns. The model sings what is written and repeats nothing by itself.
 - **Lines:** one phrase each, 4 to 9 words, of similar length within a section. A long line is rushed. For a fast rap, more short lines, not longer ones.

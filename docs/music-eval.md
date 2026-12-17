@@ -61,6 +61,22 @@ Tried and left out:
 - **MIOpen's normal kernel search** (`MIOPEN_FIND_MODE=1`): fails in this ROCm build (`miopenStatusUnknownError`), so the fast one stays.
 - **The language model at 4 bits** (`MUSIC_BITS=4`): writes 82 tokens a second rather than 50 to 70, but the sound models set the pace of a longer song, so 8 bits was kept then; 4 bits is the default since songs are rendered after they are written.
 
+## Why a song can sound tinny (2026-12-17)
+
+The user heard low quality at the start of songs and a tinny sound throughout. Share of the sound at 8 to 12 kHz, against the whole (`.25-2k` sits near -5 dB in all of them):
+
+| | 8-12 kHz | First 8 s, below 120 Hz |
+|---|---|---|
+| Nine songs with sleigh bells in the request | -11 to -18 dB | |
+| Three without | -23 to -24 dB | |
+| "Wrap Me Up (For Christmas)": bells, hi-hats, claps, "bright" | -11.0 dB | -39 dB |
+| The same words and seed, warm bass, mellow piano, none of those | -15.3 dB | -32 dB |
+
+- **Not our settings:** that song's first minute rendered from the same notes as delivered (10 runs, faster layers, 16-bit decoder) and at the most careful (32 runs of `midpoint`, stock layers, 32-bit decoder) has the same balance within 0.3 dB in every band, from the first second. The language model's settings can't be compared on one song (they write another one), but "Snowfall in Seoul", written at 8 bits and two passes, is as bright, and ACE Music's own table has production quality at 8.216 for one pass and 8.207 for two.
+- **The request:** bells, music box and hi-hats fill the treble almost without a pause. The songwriting guide's own example asked for them; it now says to use one at most and to name the low end.
+- **The start:** intros come out soft and nearly without bass whatever their note asks. The guide now says to keep them short, or to start at the verse.
+- **The model:** acemusic.ai runs ACE Music v1 and v1.1, not Flash, the smaller edition made for local use. ACE Music publishes no sound comparison of the two.
+
 ## Does it do what was asked?
 
 - **Words:** the four lines of a sung verse came back word for word from speech recognition (large-v3-turbo). The chorus after it, in the last 10 s, wasn't recognised: 30 s was short for that many words.
